@@ -14,8 +14,20 @@ const MODELS = [
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
-const COMMANDS = ['init', 'btw', 'rewind', 'clear'] as const
+const COMMANDS = ['paste', 'init', 'btw', 'rewind', 'clear'] as const
 type CommandName = (typeof COMMANDS)[number]
+
+// Saves a clipboard image to %TEMP%\claude-paste as PNG; prints {kind:'files'|'text', value} as JSON
+const PASTE_PS =
+  "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $i=Get-Clipboard -Format Image; if($i){$d=Join-Path $env:TEMP 'claude-paste'; [void](New-Item -ItemType Directory -Force $d); $p=Join-Path $d ('paste-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.png'); $i.Save($p,[Drawing.Imaging.ImageFormat]::Png); ConvertTo-Json -Compress @{kind='files';value=@($p)}; exit}; $f=Get-Clipboard -Format FileDropList; if($f){ConvertTo-Json -Compress @{kind='files';value=@($f|ForEach-Object FullName)}; exit}; ConvertTo-Json -Compress @{kind='text';value=[string](Get-Clipboard -Raw)}"
+
+type Clip = { kind: 'files'; value: string[] } | { kind: 'text'; value: string }
+
+// Images and copied files become @-mentions, the only way a mod can attach a file to the prompt
+export function clipToPrompt(clip: Clip): string {
+  if (clip.kind === 'text') return clip.value
+  return clip.value.map(p => (/\s/.test(p) ? `@"${p}"` : `@${p}`)).join(' ') + ' '
+}
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -70,8 +82,22 @@ export const register: Register = on => {
         throw err
       })
 
+    // shortcut: clipboard is read through Windows PowerShell; macOS/Linux get a toast. Upgrade when the API reads a clipboard
+    const paste = async () => {
+      try {
+        const r = await $.process.run(['powershell', '-NoProfile', '-Command', PASTE_PS], { timeoutMs: 10000 })
+        const clip = r.exitCode === 0 ? (JSON.parse(r.stdout) as Clip) : undefined
+        const text = clip ? clipToPrompt(clip) : ''
+        if (text === '') return void $.ui.toast('paste: clipboard is empty')
+        await $.prompt.fill({ text, mode: 'insert' })
+      } catch (err: unknown) {
+        $.ui.toast(`paste failed: ${String((err as Error)?.message ?? err).slice(0, 80)}`)
+      }
+    }
+
     // /btw needs a question after its name, so the button only seeds the prompt
     const press: Record<CommandName, () => void> = {
+      paste: () => void paste(),
       init: () => void run('init', '').catch(() => {}),
       btw: () => void $.prompt.fill({ text: '/btw ', mode: 'insert' }),
       rewind: () => void run('rewind', '').catch(() => {}),

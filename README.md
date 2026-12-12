@@ -20,6 +20,7 @@ The panel has five boxes:
   The number changes color from green to yellow and red when a limit is near. If no data is available, the box shows `--%`.
 - **effort** — the model effort level: `low`, `medium`, `high`, `xhigh`, `max`. Click a level, and the mod runs `/effort`. The selected level is highlighted in cyan.
 - **commands** — quick commands:
+  - `/paste` — inserts the clipboard into the input line: text as is; an image is saved as a PNG file in `%TEMP%\claude-paste` and inserted as an `@` mention; files copied in File Explorer are inserted as `@` mentions;
   - `/init` — runs `/init`;
   - `/btw` — inserts `/btw ` into the input line, and you type the question after it;
   - `/rewind` — runs `/rewind`;
@@ -29,6 +30,7 @@ The panel has five boxes:
 ## Requirements
 
 - Claude Code version 2.1.325 or later.
+- Windows for the `/paste` button: it reads the clipboard through Windows PowerShell. On macOS and Linux the button shows an error message.
 
 ## Installation
 
