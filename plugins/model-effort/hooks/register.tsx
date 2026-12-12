@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-// shortcut: the engine gives a mod no read of the current effort; the highlight starts empty
-// and follows the last press. Upgrade when the API exposes the session's effort.
+// shortcut: the engine gives a mod no direct read of the current effort; the highlight follows the
+// last press and the effort of each main-loop request. Upgrade when the API exposes the session's effort.
 const chosenEffort = atom({ plugin: 'model-effort', key: 'chosenEffort' } as const, null)
 
 const MODELS = [
@@ -29,6 +29,11 @@ export function clipToPrompt(clip: Clip): string {
   return clip.value.map(p => (/\s/.test(p) ? `@"${p}"` : `@${p}`)).join(' ') + ' '
 }
 
+// Only the main loop carries the session's effort; subagents and numeric efforts are not the picker's
+export function stepEffort(e: { effort?: string | number; agentId?: string }): string | undefined {
+  return e.agentId === undefined && typeof e.effort === 'string' ? e.effort : undefined
+}
+
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const levelColor = (p: number, warn: number, danger: number) => (p >= danger ? 'red' : p >= warn ? 'yellow' : 'green')
@@ -44,6 +49,12 @@ function resetLabel(iso: string | undefined, now: number, withDay: boolean): str
 }
 
 export const register: Register = on => {
+  on('turn.step', async function* ($, e, next) {
+    const level = stepEffort(e)
+    if (level !== undefined) await update($, chosenEffort, prev => (prev === level ? prev : level))
+    return yield* next(e)
+  })
+
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const engineLine = await next(e)

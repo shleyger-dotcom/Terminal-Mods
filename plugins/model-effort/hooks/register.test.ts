@@ -1,5 +1,12 @@
 import { expect, test } from 'claude-code/testing'
-import { clipToPrompt } from './register'
+import { clipToPrompt, stepEffort } from './register'
+
+test('a main-loop step names the effort to highlight', () => {
+  expect(stepEffort({ effort: 'high' })).toBe('high')
+  expect(stepEffort({ effort: 'high', agentId: 'a1' })).toBe(undefined)
+  expect(stepEffort({ effort: 4000 })).toBe(undefined)
+  expect(stepEffort({})).toBe(undefined)
+})
 
 test('clipboard text goes in as is', () => {
   expect(clipToPrompt({ kind: 'text', value: 'hello\nworld' })).toBe('hello\nworld')
