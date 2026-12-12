@@ -25,7 +25,7 @@ The panel has five boxes:
   - `/btw` — inserts `/btw ` into the input line, and you type the question after it;
   - `/rewind` — runs `/rewind`;
   - `/clear` — runs `/clear`.
-- **git** — the first five branches of the git repository in the current folder. If there is no repository, the box shows `no git`.
+- **github** — the first five branches of the git repository in the current folder. If there is no repository, the box shows `no git`.
 
 ## Requirements
 

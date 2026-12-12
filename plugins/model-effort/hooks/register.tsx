@@ -151,7 +151,7 @@ export const register: Register = on => {
           ))}
         </Box>
         <Box flexDirection="column" borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
-          <Text bold color="magenta">git</Text>
+          <Text bold color="magenta">github</Text>
           {!repo ? (
             <Text dimColor>no git</Text>
           ) : branches.length === 0 ? (
