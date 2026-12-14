@@ -26,6 +26,7 @@ The panel has five boxes:
   - `/rewind` — runs `/rewind`;
   - `/clear` — runs `/clear`.
 - **github** — the first five branches of the git repository in the current folder. If there is no repository, the box shows `no git`.
+- **compact** — collapses the panel to one `expand` button, which brings the panel back.
 
 ## Requirements
 

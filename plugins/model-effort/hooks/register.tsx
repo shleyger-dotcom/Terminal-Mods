@@ -4,6 +4,7 @@ import type { Register } from 'claude-code'
 // shortcut: the engine gives a mod no direct read of the current effort; the highlight follows the
 // last press and the effort of each main-loop request. Upgrade when the API exposes the session's effort.
 const chosenEffort = atom({ plugin: 'model-effort', key: 'chosenEffort' } as const, null)
+const collapsed = atom({ plugin: 'model-effort', key: 'collapsed' } as const, false)
 
 const MODELS = [
   { label: 'Fable 5.2', id: 'claude-fable-5-2', family: 'fable' },
@@ -58,6 +59,19 @@ export const register: Register = on => {
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const engineLine = await next(e)
+    const toggle = () => void update($, collapsed, c => !c)
+    // Collapsed: skip the usage and git reads, show only the button that brings the menu back
+    if (await read($, collapsed))
+      return (
+        <Box flexDirection="column">
+          {engineLine}
+          <Box justifyContent="center" width="100%">
+            <Button onPress={toggle}>
+              <Text dimColor>expand</Text>
+            </Button>
+          </Box>
+        </Box>
+      )
     const current = (await $.session.model()).toLowerCase()
     const effort = await read($, chosenEffort)
 
@@ -174,6 +188,11 @@ export const register: Register = on => {
               </Text>
             ))
           )}
+        </Box>
+        <Box marginLeft={1} paddingTop={1}>
+          <Button onPress={toggle}>
+            <Text dimColor>compact</Text>
+          </Button>
         </Box>
         </Box>
       </Box>
