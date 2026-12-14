@@ -66,7 +66,7 @@ export const register: Register = on => {
         <Box flexDirection="column">
           {engineLine}
           <Box justifyContent="center" width="100%">
-            <Button onPress={toggle}>
+            <Button key="toggle" onPress={toggle}>
               <Text dimColor>expand</Text>
             </Button>
           </Box>
@@ -190,7 +190,7 @@ export const register: Register = on => {
           )}
         </Box>
         <Box marginLeft={1} paddingTop={1}>
-          <Button onPress={toggle}>
+          <Button key="toggle" onPress={toggle}>
             <Text dimColor>compact</Text>
           </Button>
         </Box>
