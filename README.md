@@ -1,6 +1,6 @@
 # Terminal Mods
 
-A marketplace of mods for Claude Code. It has one mod for now: `model-effort`.
+A marketplace of mods for Claude Code. It has two mods: `model-effort` and `activity-pane`.
 
 ## The `model-effort` mod
 
@@ -66,6 +66,17 @@ To get a new version of the mod, update the marketplace:
 
 - Error "marketplace already exists": a marketplace with this name is already added. You do not need to install it again.
 - The boxes are doubled: two copies of `model-effort` are installed. Disable one copy with `/plugin`.
+
+## The `activity-pane` mod
+
+The mod shows what Claude Code is waiting for. A shell command or a subagent that runs 3 seconds or longer gets one line above the input line: status, command, time and the last output line. A finished line stays for 5 seconds. `/activity` opens a pane with the last output lines of each task.
+
+A background command shows its output while it runs. A foreground command shows its output after it ends.
+
+Install it after you add the marketplace (see Installation):
+```
+/plugin install activity-pane@terminal-mods
+```
 
 ## Author
 

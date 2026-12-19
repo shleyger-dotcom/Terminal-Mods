@@ -6,6 +6,11 @@
       "name": "model-effort",
       "source": "./plugins/model-effort",
       "description": "Framed model and effort pickers above the prompt; a press runs /model or /effort"
+    },
+    {
+      "name": "activity-pane",
+      "source": "./plugins/activity-pane",
+      "description": "A band above the prompt with shell commands and subagents running 3 seconds or longer"
     }
   ]
 }
