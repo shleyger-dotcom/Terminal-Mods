@@ -13,7 +13,7 @@ const MAX_TASKS = 50
 // Change the tag when Task's fields change: it declines what an earlier version stored
 const tasks = atom({ plugin: 'model-effort', key: 'tasks' } as const, [], { shape: 'tasks-1' })
 const now = atom({ plugin: 'model-effort', key: 'now' } as const, 0)
-// The task whose row was pressed; null: the pane lists every task
+// The task whose row was pressed: the pane shows its full command, and closes after the last task; null: opened by /activity
 const openTask = atom({ plugin: 'model-effort', key: 'openTask' } as const, null)
 
 export function tailLines(text: string, n: number): string[] {
@@ -104,8 +104,7 @@ async function tick($: Engine): Promise<void> {
   await update($, tasks, all => all.filter(t => isKept(t, at)))
   const list = await read($, tasks)
 
-  const opened = await read($, openTask)
-  if (opened !== null && !list.some(t => t.id === opened)) {
+  if ((await read($, openTask)) !== null && !list.some(t => inBox(t, at))) {
     await update($, openTask, () => null)
     await $.ui.close({ id: PANE })
   }
@@ -232,7 +231,7 @@ export const registerActivity: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const at = (await read($, now)) || (await $.clock.now())
     const opened = await read($, openTask)
-    const shown = (await read($, tasks)).filter(t => (opened === null ? inBox(t, at) : t.id === opened))
+    const shown = (await read($, tasks)).filter(t => inBox(t, at))
     const width = Math.max(20, e.props.bodyColumns - 10)
     const running = shown.filter(isLive).length
     const failed = shown.filter(t => t.state === 'failed').length
@@ -247,7 +246,7 @@ export const registerActivity: Register = on => {
             <Box flexDirection="column">
               <Box flexDirection="row" gap={1}>
                 <Text color={COLOR[task.state]}>{ICON[task.state]}</Text>
-                <Text bold={isLive(task)}>{opened === null ? task.label.replace(/\s+/g, ' ').slice(0, width) : task.label}</Text>
+                <Text bold={isLive(task)}>{task.id === opened ? task.label : task.label.replace(/\s+/g, ' ').slice(0, width)}</Text>
                 <Text dimColor>{duration((task.endedAt ?? at) - task.startedAt)}</Text>
               </Box>
               {task.tail.map(line => (
@@ -255,7 +254,7 @@ export const registerActivity: Register = on => {
               ))}
             </Box>
           ))}
-        {opened === null && <Text dimColor>{`${running} running · ${failed} failed`}</Text>}
+        <Text dimColor>{`${running} running · ${failed} failed`}</Text>
       </Box>
     )
   })

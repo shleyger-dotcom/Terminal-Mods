@@ -145,8 +145,9 @@ test('a long Bash call shows in the pane with its output; a fast one does not', 
   }
 })
 
-test('a press on a task opens its full command; the pane closes when the task leaves the box', async ($, on) => {
+test('a press on a task shows all tasks, that one in full; the pane closes when the last one leaves the box', async ($, on) => {
   let clock = 1000
+  let took = 4000
   const closed: string[] = []
   const opened: string[] = []
   const ids: string[] = []
@@ -169,12 +170,13 @@ test('a press on a task opens its full command; the pane closes when the task le
   })
   on('tool.call', { tool: 'Bash' }, (_, e) => {
     ids.push(e.tool_use_id)
-    clock += 4000
+    clock += took
     return { result: { stdout: 'ok', stderr: '', interrupted: false } }
   })
-  const command = `cd /x && npm test -- ${'long-argument '.repeat(10)}end`
+  const long = 'long-argument '.repeat(10)
+  const command = `cd /x && npm test -- ${long}end`
   await $.tool.call({ tool: 'Bash', command })
-  await $.tool.call({ tool: 'Bash', command: 'npm run build' })
+  await $.tool.call({ tool: 'Bash', command: `npm run build -- ${long}end` })
 
   const box = await $.ui.mount({
     plugin: 'model-effort',
@@ -188,13 +190,18 @@ test('a press on a task opens its full command; the pane closes when the task le
 
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await pane.find({ type: 'Text', text: /npm test/ }))?.text).toBe(command)
-  expect(await pane.find({ type: 'Text', text: /npm run build/ })).toBe(undefined)
+  expect((await pane.find({ type: 'Text', text: /npm run build/ }))?.text).toBe(`npm run build -- ${long}end`.slice(0, 50))
   await pane.unmount()
   expect(closed).toEqual([])
 
-  // The next command ends 6 s later: the first task is past its 5 seconds
-  clock += 2000
-  await $.tool.call({ tool: 'Bash', command: 'npm run lint' })
-  await $.tool.call({ tool: 'Bash', command: 'npm run docs' })
+  // Fast commands only make the mod tick. First the pressed task is gone and the other one stays
+  took = 100
+  clock += 1500
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  expect(closed).toEqual([])
+  clock += 6000
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
   expect(closed).toEqual(['activity'])
 })
