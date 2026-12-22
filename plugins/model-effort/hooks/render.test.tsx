@@ -27,3 +27,25 @@ for (const [isCollapsed, label] of [[false, 'compact'], [true, 'expand']] as con
     expect(await ui.find({ type: 'Text', text: clockText })).toBe(undefined)
     await ui.unmount()
   })
+
+test('the down button moves the model list by one row', async ($, on) => {
+  on('session.model', () => ({ value: 'claude-fable-5-2' }))
+  on('session.usage', () => ({ deny: 'no usage' }))
+  on('session.repo', () => ({ value: null }))
+  on('clock.now', () => ({ value: 0 }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+
+  const ui = await $.ui.mount(HINT)
+  const shows = async (text: string) => (await ui.find({ type: 'Text', text })) !== undefined
+  expect(await shows('Opus 5.6')).toBe(true)
+  expect(await shows('Opus 5.5')).toBe(false)
+  await ui.press({ key: 'models-down' })
+  expect(await shows('Opus 5.6')).toBe(false)
+  expect(await shows('Opus 5.5')).toBe(true)
+  await ui.press({ key: 'models-up' })
+  expect(await shows('Opus 5.6')).toBe(true)
+  await ui.unmount()
+})

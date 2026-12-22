@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { clipToPrompt, stepEffort } from './register'
+import { clipToPrompt, currentModel, MODELS, stepEffort, windowStart } from './register'
 
 test('a main-loop step names the effort to highlight', () => {
   expect(stepEffort({ effort: 'high' })).toBe('high')
@@ -16,4 +16,27 @@ test('clipboard text goes in as is', () => {
 test('an image or copied files become @-mentions, quoted when the path has a space', () => {
   expect(clipToPrompt({ kind: 'files', value: ['C:\\T\\paste-1.png'] })).toBe('@C:\\T\\paste-1.png ')
   expect(clipToPrompt({ kind: 'files', value: ['C:\\a b\\x.txt', 'D:\\y.pdf'] })).toBe('@"C:\\a b\\x.txt" @D:\\y.pdf ')
+})
+
+test('the list window follows the current row until a button moves it, and stays inside the list', () => {
+  expect(windowStart(null, 0, 15, 5)).toBe(0)
+  expect(windowStart(null, 8, 15, 5)).toBe(6)
+  expect(windowStart(null, 14, 15, 5)).toBe(10)
+  expect(windowStart(null, -1, 15, 5)).toBe(0)
+  expect(windowStart(3, 14, 15, 5)).toBe(3)
+  expect(windowStart(-1, 0, 15, 5)).toBe(0)
+  expect(windowStart(99, 0, 15, 5)).toBe(10)
+  expect(windowStart(2, 0, 3, 5)).toBe(0)
+  expect(windowStart(null, -1, 0, 5)).toBe(0)
+})
+
+test('only the exact current model is highlighted, not its whole family', () => {
+  const label = (current: string) => MODELS[currentModel(current)]?.label
+  expect(label('claude-opus-5')).toBe('Opus 5')
+  expect(label('claude-opus-5-6[1m]')).toBe('Opus 5.6')
+  expect(label('claude-haiku-4-5-20251001')).toBe('Haiku 4.5')
+  expect(label('Sonnet 5.6 (1M context)')).toBe('Sonnet 5.6')
+  expect(label('opus')).toBe('Opus 5.6')
+  expect(label('claude-opus-4-5')).toBe(undefined)
+  expect(label('')).toBe(undefined)
 })

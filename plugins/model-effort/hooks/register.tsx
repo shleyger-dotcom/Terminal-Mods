@@ -5,13 +5,43 @@ import type { Register } from 'claude-code'
 // last press and the effort of each main-loop request. Upgrade when the API exposes the session's effort.
 const chosenEffort = atom({ plugin: 'model-effort', key: 'chosenEffort' } as const, null)
 const collapsed = atom({ plugin: 'model-effort', key: 'collapsed' } as const, false)
+// null: the window follows the current row; a number: where the arrows left it
+const modelScroll = atom({ plugin: 'model-effort', key: 'modelScroll' } as const, null)
+const branchScroll = atom({ plugin: 'model-effort', key: 'branchScroll' } as const, null)
 
-const MODELS = [
-  { label: 'Fable 5.2', id: 'claude-fable-5-2', family: 'fable' },
+const ROWS = 5
+
+// Newest release first. shortcut: a fixed list, a mod cannot ask for the available models; edit it on a new release
+export const MODELS = [
   { label: 'Opus 5.6', id: 'claude-opus-5-6', family: 'opus' },
   { label: 'Sonnet 5.6', id: 'claude-sonnet-5-6', family: 'sonnet' },
+  { label: 'Fable 5.2', id: 'claude-fable-5-2', family: 'fable' },
   { label: 'Haiku 5.5', id: 'claude-haiku-5-5', family: 'haiku' },
+  { label: 'Sonnet 5.5', id: 'claude-sonnet-5-5', family: 'sonnet' },
+  { label: 'Opus 5.5', id: 'claude-opus-5-5', family: 'opus' },
+  { label: 'Fable 5.1', id: 'claude-fable-5-1', family: 'fable' },
+  { label: 'Opus 5', id: 'claude-opus-5', family: 'opus' },
+  { label: 'Sonnet 5', id: 'claude-sonnet-5', family: 'sonnet' },
+  { label: 'Fable 5', id: 'claude-fable-5', family: 'fable' },
+  { label: 'Opus 4.8', id: 'claude-opus-4-8', family: 'opus' },
+  { label: 'Opus 4.7', id: 'claude-opus-4-7', family: 'opus' },
+  { label: 'Sonnet 4.6', id: 'claude-sonnet-4-6', family: 'sonnet' },
+  { label: 'Opus 4.6', id: 'claude-opus-4-6', family: 'opus' },
+  { label: 'Haiku 4.5', id: 'claude-haiku-4-5', family: 'haiku' },
 ] as const
+
+// The session's model may carry a date or a context suffix; a bare alias means the newest of its family
+export function currentModel(current: string): number {
+  const name = current.toLowerCase().replace(/(-\d{8})?(\s*(\[.*\]|\(.*\)))?$/, '')
+  const exact = MODELS.findIndex(m => m.id === name || m.label.toLowerCase() === name)
+  return exact >= 0 ? exact : MODELS.findIndex(m => m.family === name)
+}
+
+// First visible row: centred on the current one until the arrows set it, never past either end
+export function windowStart(offset: number | null, current: number, total: number, rows: number): number {
+  const wanted = offset ?? current - Math.floor(rows / 2)
+  return Math.max(0, Math.min(wanted, total - rows))
+}
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
@@ -72,7 +102,8 @@ export const register: Register = on => {
           </Box>
         </Box>
       )
-    const current = (await $.session.model()).toLowerCase()
+    const current = currentModel(await $.session.model())
+    const modelStart = windowStart(await read($, modelScroll), current, MODELS.length, ROWS)
     const effort = await read($, chosenEffort)
 
     // Usage is optional: a failed read leaves the ctx box with placeholders, never breaks the picker
@@ -92,12 +123,39 @@ export const register: Register = on => {
         </Box>
       )
 
-    // shortcut: shows the first 5 branches, no scrolling; upgrade when a long list matters
     const repo = await $.session.repo().catch(() => null)
     const gitOut = repo
       ? await $.process.run(['git', 'branch', '--format=%(HEAD)%(refname:short)'], { timeoutMs: 3000 }).catch(() => undefined)
       : undefined
-    const branches = gitOut?.exitCode === 0 ? gitOut.stdout.split(/\r?\n/).filter(Boolean).slice(0, 5) : []
+    const branches = gitOut?.exitCode === 0 ? gitOut.stdout.split(/\r?\n/).filter(Boolean) : []
+    const head = branches.findIndex(b => b.startsWith('*'))
+    const branchStart = windowStart(await read($, branchScroll), head, branches.length, ROWS)
+
+    // Title row with the arrows, so scrolling costs no height; a list that fits has none
+    const title = (
+      name: 'models' | 'branches',
+      text: string,
+      color: string,
+      start: number,
+      total: number,
+      move: (to: number) => void,
+    ) => (
+      <Box>
+        <Text bold color={color}>{text}</Text>
+        {total > ROWS && (
+          <Box marginLeft={1}>
+            <Button key={`${name}-up`} onPress={() => move(windowStart(start - 1, 0, total, ROWS))}>
+              <Text dimColor={start === 0}>▲</Text>
+            </Button>
+            <Box marginLeft={1}>
+              <Button key={`${name}-down`} onPress={() => move(windowStart(start + 1, 0, total, ROWS))}>
+                <Text dimColor={start >= total - ROWS}>▼</Text>
+              </Button>
+            </Box>
+          </Box>
+        )}
+      </Box>
+    )
 
     // A rejected run (unknown command, busy session) is a trust boundary: tell the person.
     const run = (command: string, args: string) =>
@@ -133,10 +191,10 @@ export const register: Register = on => {
         {engineLine}
         <Box justifyContent="center" width="100%">
         <Box flexDirection="column" borderStyle="round" borderColor="green" paddingX={1}>
-          <Text bold color="green">model</Text>
-          {MODELS.map(m => (
+          {title('models', 'model', 'green', modelStart, MODELS.length, to => void update($, modelScroll, () => to))}
+          {MODELS.slice(modelStart, modelStart + ROWS).map(m => (
             <Button key={m.id} onPress={() => void run('model', m.id).catch(() => {})}>
-              <Text bold={current.includes(m.family)} color={current.includes(m.family) ? 'cyan' : undefined}>
+              <Text bold={m === MODELS[current]} color={m === MODELS[current] ? 'cyan' : undefined}>
                 {m.label}
               </Text>
             </Button>
@@ -174,13 +232,13 @@ export const register: Register = on => {
           ))}
         </Box>
         <Box flexDirection="column" borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
-          <Text bold color="magenta">branches</Text>
+          {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to))}
           {!repo ? (
             <Text dimColor>no git</Text>
           ) : branches.length === 0 ? (
             <Text dimColor>no commits</Text>
           ) : (
-            branches.map(b => (
+            branches.slice(branchStart, branchStart + ROWS).map(b => (
               <Text key={b} bold={b.startsWith('*')} color={b.startsWith('*') ? 'cyan' : undefined}>
                 {b.slice(1)}
               </Text>
