@@ -49,3 +49,19 @@ test('the down button moves the model list by one row', async ($, on) => {
   expect(await shows('Opus 5.6')).toBe(true)
   await ui.unmount()
 })
+
+test('the boxes wrap to the next line, so a narrow window does not cut the arrows', async ($, on) => {
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ deny: 'no usage' }))
+  on('session.repo', () => ({ value: null }))
+  on('clock.now', () => ({ value: 0 }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+
+  const ui = await $.ui.mount(HINT)
+  const rows = await ui.findAll({ type: 'Box' })
+  expect(rows.filter(box => box.props.flexWrap === 'wrap')).toHaveLength(1)
+  await ui.unmount()
+})

@@ -202,7 +202,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         {engineLine}
-        <Box justifyContent="center" width="100%">
+        <Box justifyContent="center" flexWrap="wrap" width="100%">
         <Box flexDirection="column" borderStyle="round" borderColor="green" paddingX={1}>
           {title('models', 'model', 'green', modelStart, MODELS.length, to => void update($, modelScroll, () => to))}
           {MODELS.slice(modelStart, modelStart + ROWS).map(m => (
