@@ -26,6 +26,7 @@ declare module 'claude-code' {
       branchScroll: number | null
       tasks: Shaped<Task[]>
       now: number
+      openTask: string | null
     }
   }
 }

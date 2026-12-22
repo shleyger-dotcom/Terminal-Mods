@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { Task } from '../types'
-import { duration, endedByNotice, inBox, isVisible, shortLabel, tailLines } from './activity'
+import { duration, endedByNotice, inBox, isKept, isVisible, shortLabel, tailLines } from './activity'
 
 const task = (over: Partial<Task> = {}): Task => ({
   id: 't1',
@@ -45,6 +45,13 @@ test('inBox keeps a finished task 5 seconds, then hides it', () => {
   expect(inBox(task(), 2000)).toBe(false)
   expect(inBox(done, 10_999)).toBe(true)
   expect(inBox(done, 11_000)).toBe(false)
+})
+
+test('isKept forgets any finished task after 5 seconds, never a live one', () => {
+  expect(isKept(task(), 999_999)).toBe(true)
+  expect(isKept(task({ state: 'background' }), 999_999)).toBe(true)
+  expect(isKept(task({ state: 'failed', endedAt: 2000 }), 6999)).toBe(true)
+  expect(isKept(task({ state: 'failed', endedAt: 2000 }), 7000)).toBe(false)
 })
 
 test('shortLabel drops a leading cd and shows a subagent by its type', () => {
@@ -136,4 +143,58 @@ test('a long Bash call shows in the pane with its output; a fast one does not', 
     expect(await ui.find({ type: 'Text', text: /git status/ })).toBe(undefined)
     await ui.unmount()
   }
+})
+
+test('a press on a task opens its full command; the pane closes when the task leaves the box', async ($, on) => {
+  let clock = 1000
+  const closed: string[] = []
+  const opened: string[] = []
+  const ids: string[] = []
+  on('clock.now', () => ({ value: clock }))
+  on('clock.every', () => ({ value: undefined }))
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ deny: 'no usage' }))
+  on('session.repo', () => ({ value: null }))
+  on('ui.open', (_, e) => {
+    opened.push(e.id)
+    return { value: { isPlaced: true } }
+  })
+  on('ui.close', (_, e) => {
+    closed.push(e.id)
+    return { value: undefined }
+  })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  on('tool.call', { tool: 'Bash' }, (_, e) => {
+    ids.push(e.tool_use_id)
+    clock += 4000
+    return { result: { stdout: 'ok', stderr: '', interrupted: false } }
+  })
+  const command = `cd /x && npm test -- ${'long-argument '.repeat(10)}end`
+  await $.tool.call({ tool: 'Bash', command })
+  await $.tool.call({ tool: 'Bash', command: 'npm run build' })
+
+  const box = await $.ui.mount({
+    plugin: 'model-effort',
+    component: 'PromptHint',
+    surface: 'terminal',
+    props: { isDraft: false, isWorking: false, hint: '' },
+  })
+  await box.press({ key: `task-${ids[0]}` })
+  expect(opened).toEqual(['activity'])
+  await box.unmount()
+
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Text', text: /npm test/ }))?.text).toBe(command)
+  expect(await pane.find({ type: 'Text', text: /npm run build/ })).toBe(undefined)
+  await pane.unmount()
+  expect(closed).toEqual([])
+
+  // The next command ends 6 s later: the first task is past its 5 seconds
+  clock += 2000
+  await $.tool.call({ tool: 'Bash', command: 'npm run lint' })
+  await $.tool.call({ tool: 'Bash', command: 'npm run docs' })
+  expect(closed).toEqual(['activity'])
 })

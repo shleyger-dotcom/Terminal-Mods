@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import { boxTasks, COLOR, duration, ICON, registerActivity, shortLabel } from './activity'
+import { boxTasks, COLOR, duration, ICON, registerActivity, shortLabel, showTask } from './activity'
 
 // shortcut: the engine gives a mod no direct read of the current effort; the highlight follows the
 // last press and the effort of each main-loop request. Upgrade when the API exposes the session's effort.
@@ -264,7 +264,9 @@ export const register: Register = (on, options) => {
           {activity.shown.map(task => (
             <Box key={task.id}>
               <Text color={COLOR[task.state]}>{ICON[task.state]}</Text>
-              <Text>{` ${shortLabel(task, 12).padEnd(12)}`}</Text>
+              <Button key={`task-${task.id}`} plain onPress={() => void showTask($, task.id).catch(() => {})}>
+                <Text>{` ${shortLabel(task, 12).padEnd(12)}`}</Text>
+              </Button>
               <Text color="blue">{` ${duration((task.endedAt ?? activity.at) - task.startedAt).padStart(5)}`}</Text>
             </Box>
           ))}

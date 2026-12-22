@@ -25,7 +25,7 @@ The panel has six boxes:
   - `/rewind` — runs `/rewind`;
   - `/clear` — runs `/clear`.
 - **branches** — the branches of the git repository in the current folder, five at a time, with `▲` and `▼` to scroll. The list opens at the current branch. If there is no repository, the box shows `no git`.
-- **activity** — shell commands and subagents that run 3 seconds or longer, up to five: status, name and time. `●` is running, `◐` runs in the background, `✓` is done, `✗` failed. A finished task stays for 5 seconds. `/activity` opens a pane with the last output lines of each task.
+- **activity** — shell commands and subagents that run 3 seconds or longer, up to five: status, name and time. `●` is running, `◐` runs in the background, `✓` is done, `✗` failed. A finished task stays for 5 seconds, and then the mod forgets it. Click a task to open a pane with its full command and last output lines; the pane closes when the task leaves the box. A command that is not in the background shows its output only after it ends. `/activity` opens the same pane with all current tasks.
 - **compact** — collapses the panel to one `expand` button, which brings the panel back.
 
 ## Requirements

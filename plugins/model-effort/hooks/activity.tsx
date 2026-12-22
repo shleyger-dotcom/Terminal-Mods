@@ -13,6 +13,8 @@ const MAX_TASKS = 50
 // Change the tag when Task's fields change: it declines what an earlier version stored
 const tasks = atom({ plugin: 'model-effort', key: 'tasks' } as const, [], { shape: 'tasks-1' })
 const now = atom({ plugin: 'model-effort', key: 'now' } as const, 0)
+// The task whose row was pressed; null: the pane lists every task
+const openTask = atom({ plugin: 'model-effort', key: 'openTask' } as const, null)
 
 export function tailLines(text: string, n: number): string[] {
   if (n <= 0) return []
@@ -50,7 +52,11 @@ const LINGER_MS = 5000
 
 // The box shows tasks that run 3 s or longer, and keeps a finished one 5 s so its result is seen
 export function inBox(task: Task, at: number): boolean {
-  if (!isVisible(task, at)) return false
+  return isVisible(task, at) && isKept(task, at)
+}
+
+// A finished task is forgotten when the box drops it
+export function isKept(task: Task, at: number): boolean {
   return isLive(task) || at - (task.endedAt ?? at) < LINGER_MS
 }
 
@@ -91,11 +97,18 @@ async function readTail($: Engine, path: string): Promise<string[] | undefined> 
   }
 }
 
-// Once a second while anything runs or lingers: redraw timers, read background output
+// Once a second while anything runs or lingers: redraw timers, read background output, forget finished tasks
 async function tick($: Engine): Promise<void> {
   const at = await $.clock.now()
   await update($, now, () => at)
+  await update($, tasks, all => all.filter(t => isKept(t, at)))
   const list = await read($, tasks)
+
+  const opened = await read($, openTask)
+  if (opened !== null && !list.some(t => t.id === opened)) {
+    await update($, openTask, () => null)
+    await $.ui.close({ id: PANE })
+  }
 
   for (const task of list) {
     if (task.state !== 'background' || task.outputPath === undefined) continue
@@ -103,7 +116,7 @@ async function tick($: Engine): Promise<void> {
     if (tail !== undefined) await patch($, task.id, t => ({ ...t, tail }))
   }
 
-  if (!list.some(t => isLive(t) || inBox(t, at))) {
+  if (list.length === 0) {
     timer?.cancel()
     timer = undefined
   }
@@ -121,6 +134,13 @@ async function finish($: Engine, id: string, state: TaskState, tail: string[], e
   void tick($).catch(() => {})
 }
 
+// A press on a row of the box. The timer closes the pane, also when the task ended just before the press
+export async function showTask($: Engine, id: string): Promise<void> {
+  await update($, openTask, () => id)
+  await $.ui.open({ id: PANE, title: TITLE })
+  timer ??= $.clock.every(1000, () => void tick($).catch(() => {}))
+}
+
 async function drop($: Engine, id: string): Promise<void> {
   await update($, tasks, list => list.filter(t => t.id !== id))
 }
@@ -128,12 +148,13 @@ async function drop($: Engine, id: string): Promise<void> {
 export const registerActivity: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'activity', description: 'Show running shell commands and subagents' })
-    // A reload stops the timer but keeps the tasks: start it again for those still running
-    if ((await read($, tasks)).some(isLive)) timer ??= $.clock.every(1000, () => void tick($).catch(() => {}))
+    // A reload stops the timer but keeps the tasks: start it again to update or forget them
+    if ((await read($, tasks)).length > 0) timer ??= $.clock.every(1000, () => void tick($).catch(() => {}))
     return next(e)
   })
 
   on('command.run', { command: 'activity' }, async $ => {
+    await update($, openTask, () => null)
     await $.ui.open({ id: PANE, title: TITLE })
     return { text: 'Activity pane opened.' }
   })
@@ -208,17 +229,17 @@ export const registerActivity: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text } = $.ui.resolve(e)
     const at = (await read($, now)) || (await $.clock.now())
-    const shown = (await read($, tasks)).filter(t => isVisible(t, at))
+    const opened = await read($, openTask)
+    const shown = (await read($, tasks)).filter(t => (opened === null ? inBox(t, at) : t.id === opened))
     const width = Math.max(20, e.props.bodyColumns - 10)
     const running = shown.filter(isLive).length
     const failed = shown.filter(t => t.state === 'failed').length
-    const clear = () => void update($, tasks, list => list.filter(isLive)).catch(() => {})
 
     return (
       <Box flexDirection="column" gap={1}>
-        {shown.length === 0 && <Text dimColor>Nothing has run longer than 3 seconds yet.</Text>}
+        {shown.length === 0 && <Text dimColor>Nothing runs longer than 3 seconds now.</Text>}
         {shown
           .slice(-12)
           .reverse()
@@ -226,7 +247,7 @@ export const registerActivity: Register = on => {
             <Box flexDirection="column">
               <Box flexDirection="row" gap={1}>
                 <Text color={COLOR[task.state]}>{ICON[task.state]}</Text>
-                <Text bold={isLive(task)}>{task.label.replace(/\s+/g, ' ').slice(0, width)}</Text>
+                <Text bold={isLive(task)}>{opened === null ? task.label.replace(/\s+/g, ' ').slice(0, width) : task.label}</Text>
                 <Text dimColor>{duration((task.endedAt ?? at) - task.startedAt)}</Text>
               </Box>
               {task.tail.map(line => (
@@ -234,12 +255,7 @@ export const registerActivity: Register = on => {
               ))}
             </Box>
           ))}
-        <Box flexDirection="row" gap={1}>
-          <Text dimColor>{`${running} running · ${failed} failed`}</Text>
-          <Button key="clear" onPress={clear}>
-            Clear
-          </Button>
-        </Box>
+        {opened === null && <Text dimColor>{`${running} running · ${failed} failed`}</Text>}
       </Box>
     )
   })
