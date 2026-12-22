@@ -1,0 +1,139 @@
+import { expect, test } from 'claude-code/testing'
+
+import type { Task } from '../types'
+import { duration, endedByNotice, inBox, isVisible, shortLabel, tailLines } from './activity'
+
+const task = (over: Partial<Task> = {}): Task => ({
+  id: 't1',
+  kind: 'shell',
+  label: 'npm test',
+  startedAt: 1000,
+  state: 'running',
+  tail: [],
+  ...over,
+})
+
+test('tailLines keeps the last non-empty lines', () => {
+  expect(tailLines('a\r\n\nb\nc  \n', 2)).toEqual(['b', 'c'])
+  expect(tailLines('', 3)).toEqual([])
+  expect(tailLines('a\nb', 0)).toEqual([])
+})
+
+test('isVisible hides tasks shorter than 3 seconds', () => {
+  expect(isVisible(task(), 3999)).toBe(false)
+  expect(isVisible(task(), 4000)).toBe(true)
+  expect(isVisible(task({ endedAt: 2000 }), 99999)).toBe(false)
+})
+
+test('duration formats seconds and minutes', () => {
+  expect(duration(-5)).toBe('0s')
+  expect(duration(42_900)).toBe('42s')
+  expect(duration(75_000)).toBe('1:15')
+})
+
+test('endedByNotice matches a background task by its id', () => {
+  const bg = task({ state: 'background', bgId: 'b7x' })
+  expect(endedByNotice('<task-id>b7x</task-id><status>completed</status>', bg)).toBe('done')
+  expect(endedByNotice('<task-id>b7x</task-id><status>failed</status>', bg)).toBe('failed')
+  expect(endedByNotice('<task-id>zzz</task-id>', bg)).toBe(undefined)
+  expect(endedByNotice('b7x', task({ bgId: 'b7x' }))).toBe(undefined)
+})
+
+test('inBox keeps a finished task 5 seconds, then hides it', () => {
+  const done = task({ state: 'done', endedAt: 6000 })
+  expect(inBox(task(), 4000)).toBe(true)
+  expect(inBox(task(), 2000)).toBe(false)
+  expect(inBox(done, 10_999)).toBe(true)
+  expect(inBox(done, 11_000)).toBe(false)
+})
+
+test('shortLabel drops a leading cd and shows a subagent by its type', () => {
+  const short = (label: string, kind: Task['kind'] = 'shell') => shortLabel(task({ label, kind }), 12)
+  expect(short('cd "D:/a b/c" && git push origin main')).toBe('git push ori')
+  expect(short("Set-Location 'C:/x'; npm test")).toBe('npm test')
+  expect(short('cd src')).toBe('cd src')
+  expect(short('')).toBe('')
+  expect(short('Explore: find the parser', 'agent')).toBe('Explore')
+})
+
+test('the activity box shows a long task, and git runs again only after a task ends or 5 seconds', async ($, on) => {
+  let clock = 1000
+  let gitRuns = 0
+  on('clock.now', () => ({ value: clock }))
+  on('clock.every', () => ({ value: undefined }))
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ deny: 'no usage' }))
+  on('session.repo', () => ({ value: { root: 'D:/x', remote: null, internal: false, name: 'x' } }))
+  on('process.run', () => {
+    gitRuns += 1
+    return { value: { exitCode: 0, stdout: '*main\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  on('tool.call', { tool: 'Bash' }, () => {
+    clock += 4000
+    return { result: { stdout: 'ok', stderr: '', interrupted: false } }
+  })
+  const mount = () =>
+    $.ui.mount({
+      plugin: 'model-effort',
+      component: 'PromptHint',
+      surface: 'terminal',
+      props: { isDraft: false, isWorking: false, hint: '' },
+    })
+
+  const idle = await mount()
+  expect((await idle.find({ type: 'Text', text: 'idle' }))?.text).toBe('idle')
+  await idle.unmount()
+  clock += 500
+  await (await mount()).unmount()
+  expect(gitRuns).toBe(1)
+
+  await $.tool.call({ tool: 'Bash', command: 'cd /x && npm test' })
+  clock += 1
+  const ui = await mount()
+  expect((await ui.find({ type: 'Text', text: /npm test/ }))?.text).toBe(' npm test    ')
+  expect((await ui.find({ type: 'Text', text: /4s/ }))?.text).toBe('    4s')
+  expect((await ui.find({ type: 'Text', text: 'main' }))?.text).toBe('main')
+  expect(gitRuns).toBe(2)
+  await ui.unmount()
+})
+
+const PANE = {
+  plugin: 'model-effort',
+  component: 'Pane',
+  requestId: 'activity',
+  props: {
+    title: 'Activity',
+    isFocused: false,
+    bodyColumns: 60,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+
+test('a long Bash call shows in the pane with its output; a fast one does not', async ($, on) => {
+  let clock = 0
+  on('clock.now', () => ({ value: clock }))
+  on('clock.every', () => ({ value: undefined }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.status', () => ({ value: undefined }))
+  on('tool.call', { tool: 'Bash' }, (_, e) => {
+    clock += e.command === 'npm test' ? 5000 : 100
+    return { result: { stdout: `${e.command} out\nall passed`, stderr: '', interrupted: false } }
+  })
+
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  await $.tool.call({ tool: 'Bash', command: 'npm test' })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ type: 'Text', text: /npm test$/ }))?.text).toBe('npm test')
+    expect((await ui.find({ type: 'Text', text: /all passed/ }))?.text).toBe('  all passed')
+    expect(await ui.find({ type: 'Text', text: /git status/ })).toBe(undefined)
+    await ui.unmount()
+  }
+})

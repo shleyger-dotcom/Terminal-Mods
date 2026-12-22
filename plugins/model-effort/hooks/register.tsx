@@ -1,6 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
+import { boxTasks, COLOR, duration, ICON, registerActivity, shortLabel } from './activity'
+
 // shortcut: the engine gives a mod no direct read of the current effort; the highlight follows the
 // last press and the effort of each main-loop request. Upgrade when the API exposes the session's effort.
 const chosenEffort = atom({ plugin: 'model-effort', key: 'chosenEffort' } as const, null)
@@ -79,7 +81,13 @@ function resetLabel(iso: string | undefined, now: number, withDay: boolean): str
   return ` ${withDay ? `${DAYS[d.getDay()]} ` : ''}${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
 
-export const register: Register = on => {
+// The activity box redraws every second while a task runs: keep the branches instead of running git each time
+const BRANCHES_MS = 5000
+let branchCache: { at: number; branches: string[] } | undefined
+
+export const register: Register = (on, options) => {
+  registerActivity(on, options)
+
   on('turn.step', async function* ($, e, next) {
     const level = stepEffort(e)
     if (level !== undefined) await update($, chosenEffort, prev => (prev === level ? prev : level))
@@ -124,10 +132,15 @@ export const register: Register = on => {
       )
 
     const repo = await $.session.repo().catch(() => null)
-    const gitOut = repo
-      ? await $.process.run(['git', 'branch', '--format=%(HEAD)%(refname:short)'], { timeoutMs: 3000 }).catch(() => undefined)
-      : undefined
-    const branches = gitOut?.exitCode === 0 ? gitOut.stdout.split(/\r?\n/).filter(Boolean) : []
+    const activity = await boxTasks($, ROWS)
+    if (!repo) branchCache = undefined
+    else if (!branchCache || now - branchCache.at >= BRANCHES_MS || activity.lastEnd >= branchCache.at) {
+      const git = await $.process
+        .run(['git', 'branch', '--format=%(HEAD)%(refname:short)'], { timeoutMs: 3000 })
+        .catch(() => undefined)
+      branchCache = { at: now, branches: git?.exitCode === 0 ? git.stdout.split(/\r?\n/).filter(Boolean) : [] }
+    }
+    const branches = branchCache?.branches ?? []
     const head = branches.findIndex(b => b.startsWith('*'))
     const branchStart = windowStart(await read($, branchScroll), head, branches.length, ROWS)
 
@@ -244,6 +257,17 @@ export const register: Register = on => {
               </Text>
             ))
           )}
+        </Box>
+        <Box flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1} marginLeft={1} minWidth={24}>
+          <Text bold color="cyan">activity</Text>
+          {activity.shown.length === 0 && <Text dimColor>idle</Text>}
+          {activity.shown.map(task => (
+            <Box key={task.id}>
+              <Text color={COLOR[task.state]}>{ICON[task.state]}</Text>
+              <Text>{` ${shortLabel(task, 12).padEnd(12)}`}</Text>
+              <Text color="blue">{` ${duration((task.endedAt ?? activity.at) - task.startedAt).padStart(5)}`}</Text>
+            </Box>
+          ))}
         </Box>
         <Box marginLeft={1} paddingTop={1}>
           <Button key="toggle" onPress={toggle}>

@@ -8,7 +8,7 @@ The mod adds a panel of buttons above the Claude Code input line. You do not nee
 
 ![The model-effort panel above the Claude Code input line](assets/model-effort.png)
 
-The panel has five boxes:
+The panel has six boxes:
 
 - **model** — the available models, newest first, five at a time. `▲` and `▼` scroll the list. Click a model, and the mod runs `/model` with its ID. The current model is highlighted in cyan.
 - **parameters** — usage counters:
@@ -25,6 +25,7 @@ The panel has five boxes:
   - `/rewind` — runs `/rewind`;
   - `/clear` — runs `/clear`.
 - **branches** — the branches of the git repository in the current folder, five at a time, with `▲` and `▼` to scroll. The list opens at the current branch. If there is no repository, the box shows `no git`.
+- **activity** — shell commands and subagents that run 3 seconds or longer, up to five: status, name and time. `●` is running, `◐` runs in the background, `✓` is done, `✗` failed. A finished task stays for 5 seconds. `/activity` opens a pane with the last output lines of each task.
 - **compact** — collapses the panel to one `expand` button, which brings the panel back.
 
 ## Requirements
@@ -67,6 +68,8 @@ To get a new version of the mod, update the marketplace:
 - The boxes are doubled: two copies of `model-effort` are installed. Disable one copy with `/plugin`.
 
 ## The `activity-pane` mod
+
+`model-effort` 1.1.0 and later includes this mod as the **activity** box. Do not use both: each task would show twice.
 
 The mod shows what Claude Code is waiting for. A shell command or a subagent that runs 3 seconds or longer gets one line above the input line: status, command, time and the last output line. A finished line stays for 5 seconds. `/activity` opens a pane with the last output lines of each task.
 
