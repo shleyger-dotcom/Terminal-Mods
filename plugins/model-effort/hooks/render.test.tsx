@@ -65,3 +65,52 @@ test('the boxes wrap to the next line, so a narrow window does not cut the arrow
   expect(rows.filter(box => box.props.flexWrap === 'wrap')).toHaveLength(1)
   await ui.unmount()
 })
+
+// The engine in memory for the ctx row; percent() is what $.session.usage() reports
+function usageEngine(on: any, percent: () => number | undefined) {
+  const redraws: string[] = []
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ value: { context: { window: 1000000, percent: percent() }, rateLimits: [] } }))
+  on('session.repo', () => ({ value: null }))
+  on('clock.now', () => ({ value: 0 }))
+  on('ui.invalidate', (_: any, e: any) => {
+    redraws.push(e.event)
+    return { value: undefined }
+  })
+  on('ui.render', ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  on('turn.step', async function* (_: any, e: any) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use', usage: null }
+  })
+  return redraws
+}
+
+async function step($: any, agentId?: string) {
+  const input = { turnId: 't1', index: 0, model: 'claude-opus-5-6', messageCount: 1 }
+  for await (const _ of $.turn.step(agentId ? { ...input, agentId } : input));
+}
+
+test('no context percent: the ctx row shows --%, not 0%', async ($, on) => {
+  usageEngine(on, () => undefined)
+  const ui = await $.ui.mount(HINT)
+  expect((await ui.find({ type: 'Text', text: 'ctx --%' }))?.text).toBe('ctx --%')
+  expect(await ui.find({ type: 'Text', text: ' 0%' })).toBe(undefined)
+  await ui.unmount()
+})
+
+test('a real 0% stays 0%', async ($, on) => {
+  usageEngine(on, () => 0)
+  const ui = await $.ui.mount(HINT)
+  expect((await ui.find({ type: 'Text', text: ' 0%' }))?.text).toBe(' 0%')
+  await ui.unmount()
+})
+
+test('a main-loop request asks for a redraw, a subagent request does not', async ($, on) => {
+  const redraws = usageEngine(on, () => 30)
+  await step($, 'a1')
+  expect(redraws).toHaveLength(0)
+  await step($)
+  expect(redraws).toEqual(['ui.render'])
+})

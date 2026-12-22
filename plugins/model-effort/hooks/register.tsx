@@ -91,7 +91,10 @@ export const register: Register = (on, options) => {
   on('turn.step', async function* ($, e, next) {
     const level = stepEffort(e)
     if (level !== undefined) await update($, chosenEffort, prev => (prev === level ? prev : level))
-    return yield* next(e)
+    const result = yield* next(e)
+    // The context grows with each request inside a turn: draw the ctx row again
+    if (!e.agentId) $.ui.invalidate('ui.render')
+    return result
   })
 
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
@@ -215,7 +218,7 @@ export const register: Register = (on, options) => {
         </Box>
         <Box flexDirection="column" borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
           <Text bold color="magenta">parameters</Text>
-          {gauge('ctx', usage?.context?.percent ?? 0, 45, 60)}
+          {gauge('ctx', usage?.context?.percent, 45, 60)}
           {gauge('5h', h5?.percentUsed, 70, 90, resetLabel(h5?.resetsAt, now, false))}
           {gauge('7d', d7?.percentUsed, 70, 90, resetLabel(d7?.resetsAt, now, true))}
         </Box>
