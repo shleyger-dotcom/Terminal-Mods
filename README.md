@@ -14,8 +14,7 @@ The panel has five boxes:
 - **parameters** — usage counters:
   - `ctx` — the percentage of the context window in use;
   - `5h` — the percentage of the 5-hour limit used, and the time the limit resets;
-  - `7d` — the same for the 7-day limit, with the day of the week it resets;
-  - the bottom line — the current time.
+  - `7d` — the same for the 7-day limit, with the day of the week it resets.
 
   The number changes color from green to yellow and red when a limit is near. If no data is available, the box shows `--%`.
 - **effort** — the model effort level: `low`, `medium`, `high`, `xhigh`, `max`. Click a level, and the mod runs `/effort`. The selected level is highlighted in cyan.

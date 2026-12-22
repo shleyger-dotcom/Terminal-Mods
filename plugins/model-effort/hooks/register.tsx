@@ -91,7 +91,6 @@ export const register: Register = on => {
           <Text color="blue">{extra}</Text>
         </Box>
       )
-    const clock = new Date(now)
 
     // shortcut: shows the first 5 branches, no scrolling; upgrade when a long list matters
     const repo = await $.session.repo().catch(() => null)
@@ -148,7 +147,6 @@ export const register: Register = on => {
           {gauge('ctx', usage?.context?.percent ?? 0, 45, 60)}
           {gauge('5h', h5?.percentUsed, 70, 90, resetLabel(h5?.resetsAt, now, false))}
           {gauge('7d', d7?.percentUsed, 70, 90, resetLabel(d7?.resetsAt, now, true))}
-          <Text dimColor>{`${pad2(clock.getHours())}:${pad2(clock.getMinutes())}`}</Text>
         </Box>
         <Box flexDirection="column" borderStyle="round" borderColor="blue" paddingX={1} marginLeft={1}>
           <Text bold color="blue">effort</Text>

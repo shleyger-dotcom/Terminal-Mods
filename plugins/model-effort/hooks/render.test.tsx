@@ -22,5 +22,8 @@ for (const [isCollapsed, label] of [[false, 'compact'], [true, 'expand']] as con
 
     const ui = await $.ui.mount(HINT)
     expect((await ui.find({ type: 'Text', text: label }))?.text).toBe(label)
+    const d = new Date(0)
+    const clockText = [d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, '0')).join(':')
+    expect(await ui.find({ type: 'Text', text: clockText })).toBe(undefined)
     await ui.unmount()
   })
