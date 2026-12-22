@@ -10,7 +10,7 @@ The mod adds a panel of buttons above the Claude Code input line. You do not nee
 
 The panel has five boxes:
 
-- **model** — a list of models: Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5. Click a model, and the mod runs `/model` with its ID. The current model is highlighted in cyan.
+- **model** — a list of models: Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5. Click a model, and the mod runs `/model` with its ID. The current model is highlighted in cyan.
 - **parameters** — usage counters:
   - `ctx` — the percentage of the context window in use;
   - `5h` — the percentage of the 5-hour limit used, and the time the limit resets;

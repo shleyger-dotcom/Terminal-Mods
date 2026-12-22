@@ -10,7 +10,7 @@ const HINT = {
 for (const [isCollapsed, label] of [[false, 'compact'], [true, 'expand']] as const)
   test(`the panel draws its ${label} button`, async ($, on) => {
     on('state.get', (_, e) => ({ value: { value: e.key === 'collapsed' ? isCollapsed : null, version: 1 } }))
-    on('session.model', () => ({ value: 'claude-opus-5-5' }))
+    on('session.model', () => ({ value: 'claude-opus-5-6' }))
     on('session.usage', () => ({ deny: 'no usage' }))
     on('session.repo', () => ({ value: null }))
     on('clock.now', () => ({ value: 0 }))
