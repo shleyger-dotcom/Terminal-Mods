@@ -205,3 +205,34 @@ test('a press on a task shows all tasks, that one in full; the pane closes when 
   await $.tool.call({ tool: 'Bash', command: 'git status' })
   expect(closed).toEqual(['activity'])
 })
+
+test('TaskStop ends the background task it stopped; a failed stop or another id leaves it running', async ($, on) => {
+  let clock = 1000
+  on('clock.now', () => ({ value: clock }))
+  on('clock.every', () => ({ value: undefined }))
+  on('tool.call', { tool: 'Bash' }, (_, e) => ({
+    result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: e.command === 'sleep 300' ? 'b7x' : undefined },
+  }))
+  on('tool.call', { tool: 'TaskStop' }, (_, e) =>
+    e.task_id === 'b7x' && clock < 5000
+      ? { isError: true, result: undefined, text: 'Task b7x is not running' }
+      : { result: { message: 'Successfully stopped task', task_id: e.task_id ?? '', task_type: 'local_bash' } },
+  )
+  const footer = async (): Promise<string | undefined> => {
+    const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const text = (await pane.find({ type: 'Text', text: /running · / }))?.text
+    await pane.unmount()
+    return text
+  }
+
+  await $.tool.call({ tool: 'Bash', command: 'sleep 300', run_in_background: true })
+  await $.tool.call({ tool: 'TaskStop', task_id: 'b7x' })
+  clock += 4000
+  await $.tool.call({ tool: 'TaskStop', task_id: 'other' })
+  // A fast command makes the mod tick, so the pane draws at the current time
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  expect(await footer()).toBe('1 running · 0 failed')
+
+  await $.tool.call({ tool: 'TaskStop', task_id: 'b7x' })
+  expect(await footer()).toBe('0 running · 1 failed')
+})

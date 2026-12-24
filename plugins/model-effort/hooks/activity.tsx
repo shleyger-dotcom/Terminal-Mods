@@ -216,6 +216,15 @@ export const registerActivity: Register = on => {
     return next(e)
   })
 
+  // A shell that Claude stops sends no task notification: the call's result is the only sign
+  on('tool.call', { tool: 'TaskStop' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny !== undefined || ran.isError === true) return ran
+    const task = (await read($, tasks)).find(t => t.bgId === ran.result.task_id && t.state === 'background')
+    if (task !== undefined) await finish($, task.id, 'failed', task.tail)
+    return ran
+  })
+
   // A background shell ends when its task notification arrives
   on('prompt.submit', async ($, e, next) => {
     if (e.origin.kind === 'task-notification') {
