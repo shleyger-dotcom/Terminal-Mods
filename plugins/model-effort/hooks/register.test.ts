@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { clipToPrompt, currentModel, MODELS, stepEffort, windowStart } from './register'
+import { clipToPrompt, currentModel, MODELS, parseBranches, stepEffort, windowStart } from './register'
 
 test('a main-loop step names the effort to highlight', () => {
   expect(stepEffort({ effort: 'high' })).toBe('high')
@@ -39,4 +39,13 @@ test('only the exact current model is highlighted, not its whole family', () => 
   expect(label('opus')).toBe('Opus 5.6')
   expect(label('claude-opus-4-5')).toBe(undefined)
   expect(label('')).toBe(undefined)
+})
+
+test('git branch output becomes branches with their worktree; a detached HEAD is not one to switch to', () => {
+  expect(parseBranches('*main\tD:/x\r\n dev\t\r\n')).toEqual([
+    { name: 'main', isHead: true, tree: 'D:/x', isReal: true },
+    { name: 'dev', isHead: false, tree: '', isReal: true },
+  ])
+  expect(parseBranches('*(HEAD detached at abc)\t\n')[0]?.isReal).toBe(false)
+  expect(parseBranches('')).toEqual([])
 })

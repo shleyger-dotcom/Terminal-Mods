@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import { boxTasks, COLOR, duration, ICON, registerActivity, shortLabel, showTask } from './activity'
 
@@ -83,10 +83,81 @@ function resetLabel(iso: string | undefined, now: number, withDay: boolean): str
 
 // The activity box redraws every second while a task runs: keep the branches instead of running git each time
 const BRANCHES_MS = 5000
-let branchCache: { at: number; branches: string[] } | undefined
+let branchCache: { at: number; branches: Branch[] } | undefined
+
+/** `tree`: the worktree that has the branch checked out, '' for none. */
+export type Branch = { name: string; isHead: boolean; tree: string; isReal: boolean }
+
+// `git branch --format=%(HEAD)%(refname:short)%09%(worktreepath)`
+export function parseBranches(stdout: string): Branch[] {
+  return stdout
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map(line => {
+      const [name = '', tree = ''] = line.slice(1).split('\t')
+      // A detached HEAD is listed as "(HEAD detached at x)": a branch name never has a space
+      return { name, isHead: line.startsWith('*'), tree, isReal: !name.includes(' ') }
+    })
+}
+
+const errorText = (err: unknown): string => String((err as Error)?.message ?? err).slice(0, 80)
+const firstLine = (text: string): string => (text.trim().split('\n')[0] ?? '').slice(0, 120)
+
+// The branches and the current one changed: read them again, and open the list at the current one
+async function reloadBranches($: EngineInterface): Promise<void> {
+  branchCache = undefined
+  await update($, branchScroll, () => null)
+  $.ui.invalidate('ui.render')
+}
+
+async function enterWorktree($: EngineInterface, path: string): Promise<void> {
+  try {
+    const r = await $.tool.call({ tool: 'EnterWorktree', path })
+    if ('deny' in r && r.deny) $.ui.toast(`worktree ${path}: ${r.deny}`)
+    else if ('isError' in r && r.isError) $.ui.toast(`worktree ${path}: not entered`)
+  } catch (err: unknown) {
+    $.ui.toast(`worktree ${path}: ${errorText(err)}`)
+  }
+  await reloadBranches($)
+}
+
+// A branch held by another worktree cannot be switched to here (git refuses), so go to that worktree
+async function chooseBranch($: EngineInterface, branch: Branch): Promise<void> {
+  if (branch.isHead) return
+  if (branch.tree !== '') return enterWorktree($, branch.tree)
+  try {
+    const r = await $.process.run(['git', 'switch', branch.name], { timeoutMs: 15000 })
+    if (r.exitCode !== 0) $.ui.toast(`switch ${branch.name}: ${firstLine(r.stderr)}`)
+  } catch (err: unknown) {
+    $.ui.toast(`switch ${branch.name} failed: ${errorText(err)}`)
+  }
+  await reloadBranches($)
+}
+
+// The name goes to git as one argument: git itself refuses one it cannot take
+async function newBranch($: EngineInterface, name: string): Promise<string> {
+  if (name === '') return 'usage: /new-branch <name>'
+  try {
+    const r = await $.process.run(['git', 'switch', '-c', name], { timeoutMs: 15000 })
+    await reloadBranches($)
+    return r.exitCode === 0 ? `on new branch ${name}` : `new branch ${name}: ${firstLine(r.stderr)}`
+  } catch (err: unknown) {
+    return `new branch ${name} failed: ${errorText(err)}`
+  }
+}
+
+// The command needs a name, so the button types it into the prompt, never over a draft
+async function seedNewBranch($: EngineInterface): Promise<void> {
+  const box = await $.prompt.read().catch(() => undefined)
+  if (box && box.text.trim() !== '') return void $.ui.toast('the prompt has a draft: send or clear it first')
+  const filled = await $.prompt.fill({ text: '/new-branch ', mode: 'replace' }).catch(() => undefined)
+  if (!filled?.isFilled) $.ui.toast('could not fill the prompt: a dialog is open')
+}
 
 export const register: Register = (on, options) => {
   registerActivity(on, options)
+
+  on('command.run', { command: 'new-branch' }, async ($, e) => ({ text: await newBranch($, e.args.trim()) }))
 
   on('turn.step', async function* ($, e, next) {
     const level = stepEffort(e)
@@ -139,12 +210,13 @@ export const register: Register = (on, options) => {
     if (!repo) branchCache = undefined
     else if (!branchCache || now - branchCache.at >= BRANCHES_MS || activity.lastEnd >= branchCache.at) {
       const git = await $.process
-        .run(['git', 'branch', '--format=%(HEAD)%(refname:short)'], { timeoutMs: 3000 })
+        .run(['git', 'branch', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
         .catch(() => undefined)
-      branchCache = { at: now, branches: git?.exitCode === 0 ? git.stdout.split(/\r?\n/).filter(Boolean) : [] }
+      branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [] }
     }
     const branches = branchCache?.branches ?? []
-    const head = branches.findIndex(b => b.startsWith('*'))
+    const head = branches.findIndex(b => b.isHead)
+    const trees = branches.filter(b => b.tree !== '')
     const branchStart = windowStart(await read($, branchScroll), head, branches.length, ROWS)
 
     // Title row with the arrows, so scrolling costs no height; a list that fits has none
@@ -239,18 +311,45 @@ export const register: Register = (on, options) => {
             </Button>
           ))}
         </Box>
-        <Box flexDirection="column" borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
-          {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to))}
-          {!repo ? (
-            <Text dimColor>no git</Text>
-          ) : branches.length === 0 ? (
-            <Text dimColor>no commits</Text>
-          ) : (
-            branches.slice(branchStart, branchStart + ROWS).map(b => (
-              <Text key={b} bold={b.startsWith('*')} color={b.startsWith('*') ? 'cyan' : undefined}>
-                {b.slice(1)}
-              </Text>
-            ))
+        <Box borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
+          <Box flexDirection="column">
+            {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to))}
+            {!repo ? (
+              <Text dimColor>no git</Text>
+            ) : branches.length === 0 ? (
+              <Text dimColor>no commits</Text>
+            ) : (
+              branches.slice(branchStart, branchStart + ROWS).map(b =>
+                b.isReal ? (
+                  <Button key={`branch-${b.name}`} onPress={() => void chooseBranch($, b)}>
+                    <Text bold={b.isHead} color={b.isHead ? 'cyan' : undefined}>
+                      {!b.isHead && b.tree !== '' ? `${b.name} ⧉` : b.name}
+                    </Text>
+                  </Button>
+                ) : (
+                  <Text key={b.name} bold color="cyan">
+                    {b.name}
+                  </Text>
+                ),
+              )
+            )}
+            {repo && (
+              <Button key="new-branch" onPress={() => void seedNewBranch($)}>
+                <Text dimColor>+ new branch</Text>
+              </Button>
+            )}
+          </Box>
+          {repo && trees.length > 1 && (
+            <Box flexDirection="column" marginLeft={1}>
+              <Text bold color="magenta">worktrees</Text>
+              {trees.map(b => (
+                <Button key={`tree-${b.tree}`} onPress={() => void (b.isHead ? undefined : enterWorktree($, b.tree))}>
+                  <Text bold={b.isHead} color={b.isHead ? 'cyan' : undefined}>
+                    {`${b.tree.split(/[\\/]/).filter(Boolean).pop() ?? b.tree} · ${b.name}`}
+                  </Text>
+                </Button>
+              ))}
+            </Box>
           )}
         </Box>
         <Box flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1} marginLeft={1} minWidth={24}>

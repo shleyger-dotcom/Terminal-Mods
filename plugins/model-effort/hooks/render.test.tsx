@@ -118,3 +118,99 @@ test('a main-loop request asks for a redraw, a subagent request does not', async
   await step($)
   expect(redraws).toEqual(['ui.render'])
 })
+
+// A repository with the current branch, a free one, and one checked out in another worktree
+function branchEngine(on: any, draft = '', exitCode = 0) {
+  const seen = { git: [] as string[][], entered: [] as string[], filled: [] as string[], toasts: [] as string[] }
+  const list = '*main\tD:/x\n dev\t\n fix\tD:/x-fix\n'
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ deny: 'no usage' }))
+  on('session.repo', () => ({ value: { root: 'D:/x', remote: null, internal: false, name: 'x' } }))
+  on('clock.now', () => ({ value: 0 }))
+  on('process.run', (_: any, e: any) => {
+    seen.git.push([...e.argv])
+    const isList = e.argv[1] === 'branch'
+    return { value: { exitCode: isList ? 0 : exitCode, stdout: isList ? list : '', stderr: isList ? '' : 'fatal: refused\nmore', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('tool.call', { tool: 'EnterWorktree' }, (_: any, e: any) => {
+    seen.entered.push(e.path)
+    return { result: { worktreePath: e.path, message: 'ok' } }
+  })
+  on('prompt.read', () => ({ value: { text: draft, cursor: draft.length } }))
+  on('prompt.fill', (_: any, e: any) => {
+    seen.filled.push(e.text)
+    return { isFilled: true }
+  })
+  on('ui.toast', (_: any, e: any) => {
+    seen.toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('ui.invalidate', () => ({ value: undefined }))
+  on('ui.render', ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  return seen
+}
+
+const switches = (git: string[][]) => git.filter(argv => argv[1] === 'switch')
+const settled = () => new Promise(resolve => setTimeout(resolve, 20))
+
+test('a press on a free branch runs git switch', async ($, on) => {
+  const seen = branchEngine(on)
+  const ui = await $.ui.mount(HINT)
+  await ui.press({ key: 'branch-dev' })
+  await settled()
+  expect(switches(seen.git)).toEqual([['git', 'switch', 'dev']])
+  expect(seen.entered).toEqual([])
+  await ui.unmount()
+})
+
+test('a branch held by another worktree moves the session there instead', async ($, on) => {
+  const seen = branchEngine(on)
+  const ui = await $.ui.mount(HINT)
+  expect((await ui.find({ type: 'Text', text: /fix ⧉/ }))?.text).toBe('fix ⧉')
+  await ui.press({ key: 'branch-fix' })
+  await ui.press({ key: 'tree-D:/x-fix' })
+  await settled()
+  expect(seen.entered).toEqual(['D:/x-fix', 'D:/x-fix'])
+  expect(switches(seen.git)).toEqual([])
+  await ui.unmount()
+})
+
+test('a refused switch shows the first line of the git error', async ($, on) => {
+  const seen = branchEngine(on, '', 128)
+  const ui = await $.ui.mount(HINT)
+  await ui.press({ key: 'branch-dev' })
+  await settled()
+  expect(seen.toasts).toEqual(['switch dev: fatal: refused'])
+  await ui.unmount()
+})
+
+test('+ new branch types the command into an empty prompt', async ($, on) => {
+  const seen = branchEngine(on)
+  const ui = await $.ui.mount(HINT)
+  await ui.press({ key: 'new-branch' })
+  await settled()
+  expect(seen.filled).toEqual(['/new-branch '])
+  await ui.unmount()
+})
+
+test('+ new branch keeps a draft the person is writing', async ($, on) => {
+  const seen = branchEngine(on, 'half a question')
+  const ui = await $.ui.mount(HINT)
+  await ui.press({ key: 'new-branch' })
+  await settled()
+  expect(seen.filled).toEqual([])
+  expect(seen.toasts).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('/new-branch creates the branch, and does nothing without a name', async ($, on) => {
+  const seen = branchEngine(on)
+  const run = (args: string) => $.command.run({ command: 'new-branch', args })
+  expect((await run('  ')).text).toBe('usage: /new-branch <name>')
+  expect(switches(seen.git)).toEqual([])
+  expect((await run('topic')).text).toBe('on new branch topic')
+  expect(switches(seen.git)).toEqual([['git', 'switch', '-c', 'topic']])
+})

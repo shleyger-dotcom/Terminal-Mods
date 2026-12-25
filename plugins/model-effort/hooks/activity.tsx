@@ -147,6 +147,10 @@ async function drop($: Engine, id: string): Promise<void> {
 export const registerActivity: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'activity', description: 'Show running shell commands and subagents' })
+    // register.tsx answers it; a module may hook session.start only once
+    await $.command
+      .register({ name: 'new-branch', description: 'Create a git branch here and switch to it', argumentHint: '<name>' })
+      .catch(() => undefined)
     // A reload stops the timer but keeps the tasks: start it again to update or forget them
     if ((await read($, tasks)).length > 0) timer ??= $.clock.every(1000, () => void tick($).catch(() => {}))
     return next(e)
