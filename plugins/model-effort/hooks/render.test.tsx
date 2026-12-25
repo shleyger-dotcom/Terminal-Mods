@@ -120,7 +120,7 @@ test('a main-loop request asks for a redraw, a subagent request does not', async
 })
 
 // A repository with the current branch, a free one, and one checked out in another worktree
-function branchEngine(on: any, draft = '', exitCode = 0, status = '', filters = '') {
+function branchEngine(on: any, draft = '', exitCode = 0, status = '') {
   const seen = { git: [] as string[][], entered: [] as string[], filled: [] as string[], toasts: [] as string[] }
   const list = '*main\tD:/x\n dev\t\n fix\tD:/x-fix\n'
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
@@ -130,9 +130,6 @@ function branchEngine(on: any, draft = '', exitCode = 0, status = '', filters = 
   on('process.run', (_: any, e: any) => {
     seen.git.push([...e.argv])
     const isList = e.argv[1] === 'branch'
-    // git config exits 1 when nothing matches
-    if (e.argv[1] === 'config')
-      return { value: { exitCode: filters ? 0 : 1, stdout: filters, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     const isStatus = e.argv.includes('status')
     return { value: { exitCode: isList ? 0 : exitCode, stdout: isList ? list : isStatus ? status : '', stderr: isList ? '' : 'fatal: refused\nmore', isStdoutTruncated: false, isStderrTruncated: false } }
   })
@@ -219,18 +216,6 @@ test('/new-branch creates the branch, and does nothing without a name', async ($
   expect(switches(seen.git)).toEqual([['git', 'switch', '-c', 'topic']])
 })
 
-for (const [name, status, exitCode, badge] of [
-  ['changed files show their count', ' M a.ts\n?? b.ts\n', 0, ' ●2'],
-  ['a clean tree shows no count', '', 0, undefined],
-  ['a failed git status shows no count', ' M a.ts\n', 128, undefined],
-] as const)
-  test(`branches title: ${name}`, async ($, on) => {
-    branchEngine(on, '', exitCode, status)
-    const ui = await $.ui.mount(HINT)
-    expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe(badge)
-    await ui.unmount()
-  })
-
 test('the context, compact and diff buttons run their command', async ($, on) => {
   const ran: string[] = []
   branchEngine(on)
@@ -245,24 +230,48 @@ test('the context, compact and diff buttons run their command', async ($, on) =>
   await ui.unmount()
 })
 
-test('the unasked git status does not start a program named in the repository config', async ($, on) => {
-  const seen = branchEngine(on)
+const ranStatus = (git: string[][]) => git.filter(argv => argv.includes('status'))
+
+test('the panel never runs git status by itself', async ($, on) => {
+  const seen = branchEngine(on, '', 0, ' M a.ts\n')
   const ui = await $.ui.mount(HINT)
-  const status = seen.git.find(argv => argv.includes('status'))
-  expect(status).toContain('core.fsmonitor=false')
-  expect(status).toContain('safe.bareRepository=explicit')
+  expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe('●?')
+  expect(ranStatus(seen.git)).toEqual([])
   await ui.unmount()
 })
 
-for (const [name, filters, runsStatus, badge] of [
-  ['a filter from the repository stops the unasked status', 'local\tfilter.x.clean\n', false, ' ●?'],
-  ['a filter from a worktree config stops it too', 'worktree\tfilter.x.process\n', false, ' ●?'],
-  ['the global git-lfs filter does not', 'global\tfilter.lfs.clean\n', true, ' ●1'],
+for (const [name, status, badge] of [
+  ['changed files', ' M a.ts\n?? b.ts\n', '●2'],
+  ['a clean tree', '', '●0'],
 ] as const)
-  test(`branches title: ${name}`, async ($, on) => {
-    const seen = branchEngine(on, '', 0, ' M a.ts\n', filters)
+  test(`a press on the badge counts ${name}`, async ($, on) => {
+    const seen = branchEngine(on, '', 0, status)
     const ui = await $.ui.mount(HINT)
-    expect(seen.git.some(argv => argv.includes('status'))).toBe(runsStatus)
+    await ui.press({ key: 'dirty' })
+    await settled()
     expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe(badge)
+    expect(ranStatus(seen.git)).toHaveLength(1)
+    expect(ranStatus(seen.git)[0]).toContain('core.fsmonitor=false')
     await ui.unmount()
   })
+
+test('a failed git status keeps the question mark and says why', async ($, on) => {
+  const seen = branchEngine(on, '', 128)
+  const ui = await $.ui.mount(HINT)
+  await ui.press({ key: 'dirty' })
+  await settled()
+  expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe('●?')
+  expect(seen.toasts).toEqual(['git status: fatal: refused'])
+  await ui.unmount()
+})
+
+test('a branch switch drops the old count', async ($, on) => {
+  branchEngine(on, '', 0, ' M a.ts\n')
+  const ui = await $.ui.mount(HINT)
+  await ui.press({ key: 'dirty' })
+  await settled()
+  await ui.press({ key: 'branch-dev' })
+  await settled()
+  expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe('●?')
+  await ui.unmount()
+})

@@ -10,6 +10,8 @@ const collapsed = atom({ plugin: 'model-effort', key: 'collapsed' } as const, fa
 // null: the window follows the current row; a number: where the arrows left it
 const modelScroll = atom({ plugin: 'model-effort', key: 'modelScroll' } as const, null)
 const branchScroll = atom({ plugin: 'model-effort', key: 'branchScroll' } as const, null)
+// Uncommitted entries at the last press of the badge; null: not counted
+const dirtyCount = atom({ plugin: 'model-effort', key: 'dirtyCount' } as const, null)
 
 const ROWS = 5
 
@@ -83,7 +85,7 @@ function resetLabel(iso: string | undefined, now: number, withDay: boolean): str
 
 // The activity box redraws every second while a task runs: keep the branches instead of running git each time
 const BRANCHES_MS = 5000
-let branchCache: { at: number; branches: Branch[]; dirty: number | null } | undefined
+let branchCache: { at: number; branches: Branch[] } | undefined
 
 /** `tree`: the worktree that has the branch checked out, '' for none. */
 export type Branch = { name: string; isHead: boolean; tree: string; isReal: boolean }
@@ -100,32 +102,28 @@ export function parseBranches(stdout: string): Branch[] {
     })
 }
 
-// Uncommitted entries, or null when the repository defines a filter that status would run
-// shortcut: a submodule's changes are not counted, so that its own filters never run
-async function countDirty($: EngineInterface): Promise<number | null> {
-  const filters = await $.process
-    .run(['git', 'config', '--show-scope', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process)$'], { timeoutMs: 3000 })
-    .catch(() => undefined)
-  // Exit 1: no filter at all. Only the person's own (global, system) ones are trusted
-  const isSafe = filters?.exitCode === 1 || (filters?.exitCode === 0 && !/^(local|worktree)\t/m.test(filters.stdout))
-  if (!isSafe) return null
-  // --no-optional-locks: a background status must not lock the index under Claude's own git
-  const status = await $.process
-    .run(
-      ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', 'status', '--porcelain', '--ignore-submodules=all'],
-      { timeoutMs: 3000 },
-    )
-    .catch(() => undefined)
-  return status?.exitCode === 0 ? status.stdout.split(/\r?\n/).filter(Boolean).length : 0
-}
-
 const errorText = (err: unknown): string => String((err as Error)?.message ?? err).slice(0, 80)
 const firstLine = (text: string): string => (text.trim().split('\n')[0] ?? '').slice(0, 120)
+
+// Runs only on a press, never by itself: status reads the files, so a repository's own config can start a program
+async function showDirty($: EngineInterface): Promise<void> {
+  try {
+    const r = await $.process.run(
+      ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', 'status', '--porcelain'],
+      { timeoutMs: 10000 },
+    )
+    if (r.exitCode !== 0) return void $.ui.toast(`git status: ${firstLine(r.stderr)}`)
+    await update($, dirtyCount, () => r.stdout.split(/\r?\n/).filter(Boolean).length)
+  } catch (err: unknown) {
+    $.ui.toast(`git status failed: ${errorText(err)}`)
+  }
+}
 
 // The branches and the current one changed: read them again, and open the list at the current one
 async function reloadBranches($: EngineInterface): Promise<void> {
   branchCache = undefined
   await update($, branchScroll, () => null)
+  await update($, dirtyCount, () => null)
   $.ui.invalidate('ui.render')
 }
 
@@ -231,12 +229,14 @@ export const register: Register = (on, options) => {
       const git = await $.process
         .run(['git', 'branch', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
         .catch(() => undefined)
-      branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [], dirty: await countDirty($) }
+      branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [] }
     }
     const branches = branchCache?.branches ?? []
     const head = branches.findIndex(b => b.isHead)
     const trees = branches.filter(b => b.tree !== '')
     const branchStart = windowStart(await read($, branchScroll), head, branches.length, ROWS)
+
+    const dirty = await read($, dirtyCount)
 
     // Title row with the arrows, so scrolling costs no height; a list that fits has none
     const title = (
@@ -246,11 +246,16 @@ export const register: Register = (on, options) => {
       start: number,
       total: number,
       move: (to: number) => void,
-      dirty: number | null = 0,
     ) => (
       <Box>
         <Text bold color={color}>{text}</Text>
-        {dirty !== 0 && <Text color="yellow">{` ●${dirty ?? '?'}`}</Text>}
+        {name === 'branches' && repo && (
+          <Box marginLeft={1}>
+            <Button key="dirty" onPress={() => void showDirty($)}>
+              <Text color="yellow">{`●${dirty ?? '?'}`}</Text>
+            </Button>
+          </Box>
+        )}
         {total > ROWS && (
           <Box marginLeft={1}>
             <Button key={`${name}-up`} onPress={() => move(windowStart(start - 1, 0, total, ROWS))}>
@@ -338,7 +343,7 @@ export const register: Register = (on, options) => {
         </Box>
         <Box borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
           <Box flexDirection="column">
-            {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to), branchCache?.dirty)}
+            {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to))}
             {!repo ? (
               <Text dimColor>no git</Text>
             ) : branches.length === 0 ? (

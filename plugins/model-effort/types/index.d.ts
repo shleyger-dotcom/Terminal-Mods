@@ -24,6 +24,7 @@ declare module 'claude-code' {
       collapsed: boolean
       modelScroll: number | null
       branchScroll: number | null
+      dirtyCount: number | null
       tasks: Shaped<Task[]>
       now: number
       openTask: string | null
