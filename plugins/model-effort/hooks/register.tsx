@@ -240,7 +240,7 @@ export const register: Register = (on, options) => {
           ))}
         </Box>
         <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1} marginLeft={1}>
-          <Text bold color="yellow">commands</Text>
+          <Text bold color="yellow">actions</Text>
           {COMMANDS.map(name => (
             <Button key={name} onPress={press[name]}>
               <Text>{`/${name}`}</Text>
