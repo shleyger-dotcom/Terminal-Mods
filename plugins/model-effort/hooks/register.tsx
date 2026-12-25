@@ -47,7 +47,7 @@ export function windowStart(offset: number | null, current: number, total: numbe
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
-const COMMANDS = ['paste', 'init', 'btw', 'rewind', 'clear'] as const
+const COMMANDS = ['paste', 'init', 'btw', 'rewind', 'clear', 'resume'] as const
 type CommandName = (typeof COMMANDS)[number]
 
 // Saves a clipboard image to %TEMP%\claude-paste as PNG; prints {kind:'files'|'text', value} as JSON
@@ -272,6 +272,7 @@ export const register: Register = (on, options) => {
       btw: () => void $.prompt.fill({ text: '/btw ', mode: 'insert' }),
       rewind: () => void run('rewind', '').catch(() => {}),
       clear: () => void run('clear', '').catch(() => {}),
+      resume: () => void run('resume', '').catch(() => {}),
     }
 
     return (

@@ -23,7 +23,8 @@ The panel has six boxes:
   - `/init` — runs `/init`;
   - `/btw` — inserts `/btw ` into the input line, and you type the question after it;
   - `/rewind` — runs `/rewind`;
-  - `/clear` — runs `/clear`.
+  - `/clear` — runs `/clear`;
+  - `/resume` — runs `/resume`.
 - **branches** — the branches of the git repository in the current folder, five at a time, with `▲` and `▼` to scroll. The list opens at the current branch. If there is no repository, the box shows `no git`.
   - Click a branch, and the mod runs `git switch`. If git refuses, a message shows the reason. A switch changes the files in the folder, so do not click while Claude is working.
   - `⧉` marks a branch that another worktree has checked out. A click moves the session into that worktree.
