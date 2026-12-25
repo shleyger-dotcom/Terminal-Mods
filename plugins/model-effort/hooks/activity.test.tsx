@@ -71,8 +71,8 @@ test('the activity box shows a long task, and git runs again only after a task e
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
   on('session.usage', () => ({ deny: 'no usage' }))
   on('session.repo', () => ({ value: { root: 'D:/x', remote: null, internal: false, name: 'x' } }))
-  on('process.run', () => {
-    gitRuns += 1
+  on('process.run', (_, e) => {
+    if (e.argv.includes('branch')) gitRuns += 1
     return { value: { exitCode: 0, stdout: '*main\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('ui.render', ($, e) => {

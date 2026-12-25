@@ -47,7 +47,7 @@ export function windowStart(offset: number | null, current: number, total: numbe
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
-const COMMANDS = ['paste', 'init', 'btw', 'rewind', 'clear', 'resume'] as const
+const COMMANDS = ['paste', 'init', 'btw', 'rewind', 'clear', 'resume', 'context', 'compact', 'diff'] as const
 type CommandName = (typeof COMMANDS)[number]
 
 // Saves a clipboard image to %TEMP%\claude-paste as PNG; prints {kind:'files'|'text', value} as JSON
@@ -83,7 +83,7 @@ function resetLabel(iso: string | undefined, now: number, withDay: boolean): str
 
 // The activity box redraws every second while a task runs: keep the branches instead of running git each time
 const BRANCHES_MS = 5000
-let branchCache: { at: number; branches: Branch[] } | undefined
+let branchCache: { at: number; branches: Branch[]; dirty: number } | undefined
 
 /** `tree`: the worktree that has the branch checked out, '' for none. */
 export type Branch = { name: string; isHead: boolean; tree: string; isReal: boolean }
@@ -212,7 +212,12 @@ export const register: Register = (on, options) => {
       const git = await $.process
         .run(['git', 'branch', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
         .catch(() => undefined)
-      branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [] }
+      // --no-optional-locks: a background status must not lock the index under Claude's own git
+      const status = await $.process
+        .run(['git', '--no-optional-locks', 'status', '--porcelain'], { timeoutMs: 3000 })
+        .catch(() => undefined)
+      const dirty = status?.exitCode === 0 ? status.stdout.split(/\r?\n/).filter(Boolean).length : 0
+      branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [], dirty }
     }
     const branches = branchCache?.branches ?? []
     const head = branches.findIndex(b => b.isHead)
@@ -227,9 +232,11 @@ export const register: Register = (on, options) => {
       start: number,
       total: number,
       move: (to: number) => void,
+      dirty = 0,
     ) => (
       <Box>
         <Text bold color={color}>{text}</Text>
+        {dirty > 0 && <Text color="yellow">{` ●${dirty}`}</Text>}
         {total > ROWS && (
           <Box marginLeft={1}>
             <Button key={`${name}-up`} onPress={() => move(windowStart(start - 1, 0, total, ROWS))}>
@@ -273,6 +280,9 @@ export const register: Register = (on, options) => {
       rewind: () => void run('rewind', '').catch(() => {}),
       clear: () => void run('clear', '').catch(() => {}),
       resume: () => void run('resume', '').catch(() => {}),
+      context: () => void run('context', '').catch(() => {}),
+      compact: () => void run('compact', '').catch(() => {}),
+      diff: () => void run('diff', '').catch(() => {}),
     }
 
     return (
@@ -314,7 +324,7 @@ export const register: Register = (on, options) => {
         </Box>
         <Box borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
           <Box flexDirection="column">
-            {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to))}
+            {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to), branchCache?.dirty)}
             {!repo ? (
               <Text dimColor>no git</Text>
             ) : branches.length === 0 ? (
