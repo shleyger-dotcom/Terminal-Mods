@@ -110,6 +110,41 @@ test('the card is drawn under the tool row, on every surface', async ($, on) => 
   }
 })
 
+test('a folded group keeps its line and shows a card for each important call in it', async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  const mount = (calls: Call[]) =>
+    $.ui.mount({
+      plugin: 'event-cards',
+      component: 'ToolGroup',
+      surface: 'terminal',
+      requestId: 'g1',
+      props: { calls, isActive: false, isExpanded: false },
+    })
+
+  const loud = await mount([
+    call(),
+    call({ input: { command: 'git push' } }),
+    call({ isErrored: true, output: 'Exit code 2' }),
+  ])
+  expect((await loud.findAll({ type: 'Text' })).map(found => found.text)).toEqual([
+    'engine',
+    '⚠ УДАЛЕНИЕ / PUSH / RESET',
+    'git push',
+    '✗ ОШИБКА',
+    'Exit code 2',
+  ])
+  await loud.unmount()
+
+  for (const calls of [[], [call()]]) {
+    const quiet = await mount(calls)
+    expect((await quiet.findAll({ type: 'Text' })).map(found => found.text)).toEqual(['engine'])
+    await quiet.unmount()
+  }
+})
+
 test('the warning stands above the prompt only when usage is high', async ($, on) => {
   let percent = 10
   on('session.usage', () => ({ value: { startedAt: 0, context: { percent, window: 200000 }, rateLimits: [] } }))

@@ -29,6 +29,21 @@ export const register: Register = on => {
     )
   })
 
+  // Calls in a row fold into one count line, which raises no ToolUse for them.
+  // An expanded group draws ToolUse rows, and the hook above adds their cards
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    const cards = e.props.isExpanded ? [] : e.props.calls.map(cardFor).filter(card => card !== null)
+    if (cards.length === 0) return next(e)
+    const table = $.ui.resolve(e)
+    const { Box } = table
+    return (
+      <Box flexDirection="column">
+        {await next(e)}
+        {cards.map(card => draw(table, card))}
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     // Usage is optional: a failed read means no warning, never a broken band
