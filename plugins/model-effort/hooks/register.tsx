@@ -212,9 +212,13 @@ export const register: Register = (on, options) => {
       const git = await $.process
         .run(['git', 'branch', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
         .catch(() => undefined)
-      // --no-optional-locks: a background status must not lock the index under Claude's own git
+      // --no-optional-locks: a background status must not lock the index under Claude's own git.
+      // The -c flags stop a repository's own config from starting a program on this unasked call.
+      // shortcut: clean filters from .git/config can still run; run status on a press if that matters
       const status = await $.process
-        .run(['git', '--no-optional-locks', 'status', '--porcelain'], { timeoutMs: 3000 })
+        .run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', 'status', '--porcelain'], {
+          timeoutMs: 3000,
+        })
         .catch(() => undefined)
       const dirty = status?.exitCode === 0 ? status.stdout.split(/\r?\n/).filter(Boolean).length : 0
       branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [], dirty }

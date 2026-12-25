@@ -241,3 +241,12 @@ test('the context, compact and diff buttons run their command', async ($, on) =>
   expect(ran).toEqual(['context', 'compact', 'diff'])
   await ui.unmount()
 })
+
+test('the unasked git status does not start a program named in the repository config', async ($, on) => {
+  const seen = branchEngine(on)
+  const ui = await $.ui.mount(HINT)
+  const status = seen.git.find(argv => argv.includes('status'))
+  expect(status).toContain('core.fsmonitor=false')
+  expect(status).toContain('safe.bareRepository=explicit')
+  await ui.unmount()
+})
