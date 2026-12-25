@@ -120,7 +120,7 @@ test('a main-loop request asks for a redraw, a subagent request does not', async
 })
 
 // A repository with the current branch, a free one, and one checked out in another worktree
-function branchEngine(on: any, draft = '', exitCode = 0, status = '') {
+function branchEngine(on: any, draft = '', exitCode = 0, status = '', filters = '') {
   const seen = { git: [] as string[][], entered: [] as string[], filled: [] as string[], toasts: [] as string[] }
   const list = '*main\tD:/x\n dev\t\n fix\tD:/x-fix\n'
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
@@ -130,6 +130,9 @@ function branchEngine(on: any, draft = '', exitCode = 0, status = '') {
   on('process.run', (_: any, e: any) => {
     seen.git.push([...e.argv])
     const isList = e.argv[1] === 'branch'
+    // git config exits 1 when nothing matches
+    if (e.argv[1] === 'config')
+      return { value: { exitCode: filters ? 0 : 1, stdout: filters, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     const isStatus = e.argv.includes('status')
     return { value: { exitCode: isList ? 0 : exitCode, stdout: isList ? list : isStatus ? status : '', stderr: isList ? '' : 'fatal: refused\nmore', isStdoutTruncated: false, isStderrTruncated: false } }
   })
@@ -250,3 +253,16 @@ test('the unasked git status does not start a program named in the repository co
   expect(status).toContain('safe.bareRepository=explicit')
   await ui.unmount()
 })
+
+for (const [name, filters, runsStatus, badge] of [
+  ['a filter from the repository stops the unasked status', 'local\tfilter.x.clean\n', false, ' ●?'],
+  ['a filter from a worktree config stops it too', 'worktree\tfilter.x.process\n', false, ' ●?'],
+  ['the global git-lfs filter does not', 'global\tfilter.lfs.clean\n', true, ' ●1'],
+] as const)
+  test(`branches title: ${name}`, async ($, on) => {
+    const seen = branchEngine(on, '', 0, ' M a.ts\n', filters)
+    const ui = await $.ui.mount(HINT)
+    expect(seen.git.some(argv => argv.includes('status'))).toBe(runsStatus)
+    expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe(badge)
+    await ui.unmount()
+  })

@@ -27,7 +27,8 @@ The panel has six boxes:
   - `/resume` — runs `/resume`;
   - `/context`, `/compact`, `/diff` — run the command of the same name.
 - **branches** — the branches of the git repository in the current folder, five at a time, with `▲` and `▼` to scroll. The list opens at the current branch. If there is no repository, the box shows `no git`.
-  - `●3` next to the title means that 3 files are changed or new and not committed. A new folder counts as one.
+  - `●3` next to the title means that 3 files are changed or new and not committed. A new folder counts as one. Changes inside submodules are not counted.
+  - `●?` means that the repository defines its own git filters. The mod does not run `git status` there, because it would start them.
   - Click a branch, and the mod runs `git switch`. If git refuses, a message shows the reason. A switch changes the files in the folder, so do not click while Claude is working.
   - `⧉` marks a branch that another worktree has checked out. A click moves the session into that worktree.
   - A `worktrees` column appears when two or more worktrees have a branch checked out.

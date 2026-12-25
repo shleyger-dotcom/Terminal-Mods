@@ -83,7 +83,7 @@ function resetLabel(iso: string | undefined, now: number, withDay: boolean): str
 
 // The activity box redraws every second while a task runs: keep the branches instead of running git each time
 const BRANCHES_MS = 5000
-let branchCache: { at: number; branches: Branch[]; dirty: number } | undefined
+let branchCache: { at: number; branches: Branch[]; dirty: number | null } | undefined
 
 /** `tree`: the worktree that has the branch checked out, '' for none. */
 export type Branch = { name: string; isHead: boolean; tree: string; isReal: boolean }
@@ -98,6 +98,25 @@ export function parseBranches(stdout: string): Branch[] {
       // A detached HEAD is listed as "(HEAD detached at x)": a branch name never has a space
       return { name, isHead: line.startsWith('*'), tree, isReal: !name.includes(' ') }
     })
+}
+
+// Uncommitted entries, or null when the repository defines a filter that status would run
+// shortcut: a submodule's changes are not counted, so that its own filters never run
+async function countDirty($: EngineInterface): Promise<number | null> {
+  const filters = await $.process
+    .run(['git', 'config', '--show-scope', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|process)$'], { timeoutMs: 3000 })
+    .catch(() => undefined)
+  // Exit 1: no filter at all. Only the person's own (global, system) ones are trusted
+  const isSafe = filters?.exitCode === 1 || (filters?.exitCode === 0 && !/^(local|worktree)\t/m.test(filters.stdout))
+  if (!isSafe) return null
+  // --no-optional-locks: a background status must not lock the index under Claude's own git
+  const status = await $.process
+    .run(
+      ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', 'status', '--porcelain', '--ignore-submodules=all'],
+      { timeoutMs: 3000 },
+    )
+    .catch(() => undefined)
+  return status?.exitCode === 0 ? status.stdout.split(/\r?\n/).filter(Boolean).length : 0
 }
 
 const errorText = (err: unknown): string => String((err as Error)?.message ?? err).slice(0, 80)
@@ -212,16 +231,7 @@ export const register: Register = (on, options) => {
       const git = await $.process
         .run(['git', 'branch', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
         .catch(() => undefined)
-      // --no-optional-locks: a background status must not lock the index under Claude's own git.
-      // The -c flags stop a repository's own config from starting a program on this unasked call.
-      // shortcut: clean filters from .git/config can still run; run status on a press if that matters
-      const status = await $.process
-        .run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', 'status', '--porcelain'], {
-          timeoutMs: 3000,
-        })
-        .catch(() => undefined)
-      const dirty = status?.exitCode === 0 ? status.stdout.split(/\r?\n/).filter(Boolean).length : 0
-      branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [], dirty }
+      branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [], dirty: await countDirty($) }
     }
     const branches = branchCache?.branches ?? []
     const head = branches.findIndex(b => b.isHead)
@@ -236,11 +246,11 @@ export const register: Register = (on, options) => {
       start: number,
       total: number,
       move: (to: number) => void,
-      dirty = 0,
+      dirty: number | null = 0,
     ) => (
       <Box>
         <Text bold color={color}>{text}</Text>
-        {dirty > 0 && <Text color="yellow">{` ●${dirty}`}</Text>}
+        {dirty !== 0 && <Text color="yellow">{` ●${dirty ?? '?'}`}</Text>}
         {total > ROWS && (
           <Box marginLeft={1}>
             <Button key={`${name}-up`} onPress={() => move(windowStart(start - 1, 0, total, ROWS))}>
