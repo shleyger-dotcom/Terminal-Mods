@@ -1,6 +1,6 @@
 # Terminal Mods
 
-A marketplace of mods for Claude Code. It has one mod: `model-effort`.
+A marketplace of mods for Claude Code. It has two mods: `model-effort` and `event-cards`.
 
 ## The `model-effort` mod
 
@@ -27,6 +27,24 @@ The panel has six boxes:
 - **branches** — the branches of the git repository in the current folder, five at a time, with `▲` and `▼` to scroll. The list opens at the current branch. If there is no repository, the box shows `no git`.
 - **activity** — shell commands and subagents that run 3 seconds or longer, up to five: status, name and time. `●` is running, `◐` runs in the background, `✓` is done, `✗` failed. A finished task stays for 5 seconds, and then the mod forgets it. Click a task to open a pane with all current tasks and their last output lines; the clicked one shows its full command. The pane closes when the last task leaves the box. A command that is not in the background shows its output only after it ends. `/activity` opens the same pane, and it stays open.
 - **compact** — collapses the panel to one `expand` button, which brings the panel back.
+
+## The `event-cards` mod
+
+The mod draws a colored card under an important tool call. The card text is in Russian.
+
+| Color | Event |
+|---|---|
+| blue | a file is changed or created |
+| green | tests passed, or `git commit` |
+| red | a shell command or tests failed |
+| magenta | files are deleted, or `git push`, `git reset`, `git clean` |
+| yellow | the context window is 60% full or more, or a usage limit is 90% used or more. This card is above the input line |
+
+File reads, searches and commands such as `ls` and `git status` get no card.
+
+To install it, add the marketplace as described below, then type `/plugin install event-cards@terminal-mods` and `/reload-plugins`.
+
+The mod recognises tests and deletions by the first words of a command. It misses `xargs rm`, `find -delete` and scripts that delete files. A command such as `npm test | tail` can show a green card when the tests failed. Do not use the cards as a safety control.
 
 ## Requirements
 
