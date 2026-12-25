@@ -32,7 +32,7 @@ test('an edit is blue with its line counts; a failed, staged or running one has 
         ...over,
       }),
     )
-  expect(edit({})).toEqual({ color: 'blue', title: '✎ ПРАВКА', lines: ['register.tsx   +2 −1'] })
+  expect(edit({})).toEqual({ color: 'blue', title: '~ ПРАВКА', lines: ['register.tsx   +2 −1'] })
   expect(edit({ isErrored: true })).toBe(null)
   expect(edit({ isRunning: true })).toBe(null)
   expect(edit({ output: { staged: true } })).toBe(null)
@@ -105,7 +105,7 @@ test('the card is drawn under the tool row, on every surface', async ($, on) => 
       props: { tool_use_id: 't1', ...call({ input: { command: 'git push' } }) },
     })
     expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
-    expect((await ui.find({ type: 'Text', text: /PUSH/ }))?.text).toBe('⚠ УДАЛЕНИЕ / PUSH / RESET')
+    expect((await ui.find({ type: 'Text', text: /PUSH/ }))?.text).toBe('! УДАЛЕНИЕ / PUSH / RESET')
     await ui.unmount()
   }
 })
@@ -131,7 +131,7 @@ test('a folded group keeps its line and shows a card for each important call in 
   ])
   expect((await loud.findAll({ type: 'Text' })).map(found => found.text)).toEqual([
     'engine',
-    '⚠ УДАЛЕНИЕ / PUSH / RESET',
+    '! УДАЛЕНИЕ / PUSH / RESET',
     'git push',
     '✗ ОШИБКА',
     'Exit code 2',

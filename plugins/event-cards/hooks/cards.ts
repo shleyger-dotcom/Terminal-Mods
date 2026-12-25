@@ -78,11 +78,11 @@ function fileCard(call: Call): Card | null {
   if (call.tool === 'Write' && output.type === 'create') {
     const lines = text(output.content).replace(/\n$/, '')
     const count = lines === '' ? 0 : lines.split('\n').length
-    return { color: 'blue', title: '✎ НОВЫЙ ФАЙЛ', lines: [cut(`${fileName(path)}   +${count}`)] }
+    return { color: 'blue', title: '+ НОВЫЙ ФАЙЛ', lines: [cut(`${fileName(path)}   +${count}`)] }
   }
   const { added, removed } = countChanges(output.structuredPatch)
   const counts = added + removed === 0 ? '' : `   +${added} −${removed}`
-  return { color: 'blue', title: '✎ ПРАВКА', lines: [cut(`${fileName(path)}${counts}`)] }
+  return { color: 'blue', title: '~ ПРАВКА', lines: [cut(`${fileName(path)}${counts}`)] }
 }
 
 function shellCard(call: Call): Card | null {
@@ -110,7 +110,7 @@ function shellCard(call: Call): Card | null {
   const git = record(output.gitOperation)
   const shown = cut(command.replace(/\s+/g, ' ').trim())
   if (git.push !== undefined || parts.some(part => DANGER.test(part)))
-    return { color: 'magenta', title: '⚠ УДАЛЕНИЕ / PUSH / RESET', lines: [shown] }
+    return { color: 'magenta', title: '! УДАЛЕНИЕ / PUSH / RESET', lines: [shown] }
   if (isTest) return { color: 'green', title: '✓ ТЕСТЫ ПРОШЛИ', lines: [shown] }
   const sha = text(record(git.commit).sha)
   if (sha !== '' || parts.some(part => COMMIT.test(part)))
@@ -134,5 +134,5 @@ export function usageCard(usage: Usage): Card | null {
     const used = usage.rateLimits.find(limit => limit.kind === kind)?.percentUsed
     if (used !== undefined && used >= LIMIT_WARN) lines.push(`${name} ${Math.round(used)}% — лимит почти исчерпан`)
   }
-  return lines.length === 0 ? null : { color: 'yellow', title: '⚠ ВНИМАНИЕ', lines }
+  return lines.length === 0 ? null : { color: 'yellow', title: '! ВНИМАНИЕ', lines }
 }
