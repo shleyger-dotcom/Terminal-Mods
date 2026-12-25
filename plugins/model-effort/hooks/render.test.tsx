@@ -61,8 +61,12 @@ test('the boxes wrap to the next line, so a narrow window does not cut the arrow
   })
 
   const ui = await $.ui.mount(HINT)
-  const rows = await ui.findAll({ type: 'Box' })
-  expect(rows.filter(box => box.props.flexWrap === 'wrap')).toHaveLength(1)
+  const rows = (await ui.findAll({ type: 'Box' })).filter(box => box.props.flexWrap === 'wrap')
+  // The boxes first, then the actions box as a full-width row below them
+  expect(rows).toHaveLength(2)
+  expect(rows[1]?.props.borderColor).toBe('yellow')
+  expect(rows[1]?.props.width).toBe('100%')
+  expect(rows[1]?.props.flexDirection).toBe(undefined)
   await ui.unmount()
 })
 

@@ -18,7 +18,7 @@ The panel has six boxes:
 
   The number changes color from green to yellow and red when a limit is near. If no data is available, the box shows `--%`.
 - **effort** — the model effort level: `low`, `medium`, `high`, `xhigh`, `max`. Click a level, and the mod runs `/effort`. The selected level is highlighted in cyan.
-- **actions** — quick commands:
+- **actions** — quick commands, in one row below the other boxes:
   - `/paste` — inserts the clipboard into the input line: text as is; an image is saved as a PNG file in `%TEMP%\claude-paste` and inserted as an `@` mention; files copied in File Explorer are inserted as `@` mentions;
   - `/init` — runs `/init`;
   - `/btw` — inserts `/btw ` into the input line, and you type the question after it;

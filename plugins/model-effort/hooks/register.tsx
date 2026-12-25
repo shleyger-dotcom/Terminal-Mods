@@ -239,14 +239,6 @@ export const register: Register = (on, options) => {
             </Button>
           ))}
         </Box>
-        <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1} marginLeft={1}>
-          <Text bold color="yellow">actions</Text>
-          {COMMANDS.map(name => (
-            <Button key={name} onPress={press[name]}>
-              <Text>{`/${name}`}</Text>
-            </Button>
-          ))}
-        </Box>
         <Box flexDirection="column" borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
           {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to))}
           {!repo ? (
@@ -279,6 +271,14 @@ export const register: Register = (on, options) => {
             <Text dimColor>compact</Text>
           </Button>
         </Box>
+        </Box>
+        <Box flexWrap="wrap" width="100%" columnGap={3} borderStyle="round" borderColor="yellow" paddingX={1}>
+          <Text bold color="yellow">actions</Text>
+          {COMMANDS.map(name => (
+            <Button key={name} onPress={press[name]}>
+              <Text>{`/${name}`}</Text>
+            </Button>
+          ))}
         </Box>
       </Box>
     )
