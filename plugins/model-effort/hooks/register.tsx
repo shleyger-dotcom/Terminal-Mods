@@ -223,6 +223,7 @@ export const register: Register = (on, options) => {
       )
 
     const repo = await $.session.repo().catch(() => null)
+    const cwd = await $.session.cwd().catch(() => undefined)
     const activity = await boxTasks($, ROWS)
     if (!repo) branchCache = undefined
     else if (!branchCache || now - branchCache.at >= BRANCHES_MS || activity.lastEnd >= branchCache.at) {
@@ -401,13 +402,19 @@ export const register: Register = (on, options) => {
           </Button>
         </Box>
         </Box>
-        <Box flexWrap="wrap" width="100%" columnGap={3} borderStyle="round" borderColor="yellow" paddingX={1}>
-          <Text bold color="yellow">actions</Text>
-          {COMMANDS.map(name => (
-            <Button key={name} onPress={press[name]}>
-              <Text>{`/${name}`}</Text>
-            </Button>
-          ))}
+        <Box flexWrap="wrap" width="100%" columnGap={1}>
+          <Box flexWrap="wrap" flexShrink={1} columnGap={3} borderStyle="round" borderColor="yellow" paddingX={1}>
+            <Text bold color="yellow">actions</Text>
+            {COMMANDS.map(name => (
+              <Button key={name} onPress={press[name]}>
+                <Text>{`/${name}`}</Text>
+              </Button>
+            ))}
+          </Box>
+          <Box flexShrink={1} columnGap={3} borderStyle="round" borderColor="white" paddingX={1}>
+            <Text bold color="white">path</Text>
+            <Text>{cwd ?? '--'}</Text>
+          </Box>
         </Box>
       </Box>
     )

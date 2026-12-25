@@ -8,7 +8,7 @@ The mod adds a panel of buttons above the Claude Code input line. You do not nee
 
 ![The model-effort panel above the Claude Code input line](assets/model-effort.png)
 
-The panel has six boxes:
+The panel has seven boxes:
 
 - **model** — the available models, newest first, five at a time. `▲` and `▼` scroll the list. Click a model, and the mod runs `/model` with its ID. The current model is highlighted in cyan.
 - **parameters** — usage counters:
@@ -18,7 +18,7 @@ The panel has six boxes:
 
   The number changes color from green to yellow and red when a limit is near. If no data is available, the box shows `--%`.
 - **effort** — the model effort level: `low`, `medium`, `high`, `xhigh`, `max`. Click a level, and the mod runs `/effort`. The selected level is highlighted in cyan.
-- **actions** — quick commands, in one row below the other boxes:
+- **actions** — quick commands, in one row below the other boxes. The box ends after the last command:
   - `/paste` — inserts the clipboard into the input line: text as is; an image is saved as a PNG file in `%TEMP%\claude-paste` and inserted as an `@` mention; files copied in File Explorer are inserted as `@` mentions;
   - `/init` — runs `/init`;
   - `/btw` — inserts `/btw ` into the input line, and you type the question after it;
@@ -26,6 +26,7 @@ The panel has six boxes:
   - `/clear` — runs `/clear`;
   - `/resume` — runs `/resume`;
   - `/context`, `/compact`, `/diff` — run the command of the same name.
+- **path** — the folder the session works in, to the right of the actions box. In a narrow window it moves to the next line.
 - **branches** — the branches of the git repository in the current folder, five at a time, with `▲` and `▼` to scroll. The list opens at the current branch. If there is no repository, the box shows `no git`.
   - `●?` next to the title: click it to count the files that are changed or new and not committed. `●3` means three of them; a new folder counts as one. The number does not update by itself: click again. The mod runs `git status` only on this click.
   - Click a branch, and the mod runs `git switch`. If git refuses, a message shows the reason. A switch changes the files in the folder, so do not click while Claude is working.

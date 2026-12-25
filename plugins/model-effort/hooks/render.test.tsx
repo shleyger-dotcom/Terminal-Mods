@@ -62,13 +62,39 @@ test('the boxes wrap to the next line, so a narrow window does not cut the arrow
 
   const ui = await $.ui.mount(HINT)
   const rows = (await ui.findAll({ type: 'Box' })).filter(box => box.props.flexWrap === 'wrap')
-  // The boxes first, then the actions box as a full-width row below them
-  expect(rows).toHaveLength(2)
-  expect(rows[1]?.props.borderColor).toBe('yellow')
+  // The boxes, then the bottom row, then the actions box inside that row: it ends at its last button
+  expect(rows).toHaveLength(3)
   expect(rows[1]?.props.width).toBe('100%')
-  expect(rows[1]?.props.flexDirection).toBe(undefined)
+  expect(rows[2]?.props.borderColor).toBe('yellow')
+  expect(rows[2]?.props.width).toBe(undefined)
+  expect(rows[2]?.props.flexDirection).toBe(undefined)
   await ui.unmount()
 })
+
+for (const [name, cwd, shown] of [
+  ['shows the working folder', 'D:\\work\\app', 'D:\\work\\app'],
+  ['keeps the spaces of a folder name', 'D:\\MY PLUGINS\\Terminal Mods', 'D:\\MY PLUGINS\\Terminal Mods'],
+  ['shows -- when the folder cannot be read', undefined, '--'],
+] as const)
+  test(`the path box ${name}`, async ($, on) => {
+    on('session.model', () => ({ value: 'claude-opus-5-6' }))
+    on('session.usage', () => ({ deny: 'no usage' }))
+    on('session.repo', () => ({ value: null }))
+    on('session.cwd', () => (cwd === undefined ? { deny: 'no folder' } : { value: cwd }))
+    on('clock.now', () => ({ value: 0 }))
+    on('ui.render', ($, e) => {
+      const { Text } = $.ui.resolve(e)
+      return <Text>engine</Text>
+    })
+
+    const ui = await $.ui.mount(HINT)
+    // A string matches a part of a text: `--` is also inside `ctx --%`
+    const isShown = (await ui.findAll({ type: 'Text' })).some(t => t.text === shown)
+    expect(isShown).toBe(true)
+    const boxes = await ui.findAll({ type: 'Box' })
+    expect(boxes.filter(box => box.props.borderColor === 'white')).toHaveLength(1)
+    await ui.unmount()
+  })
 
 // The engine in memory for the ctx row; percent() is what $.session.usage() reports
 function usageEngine(on: any, percent: () => number | undefined) {
