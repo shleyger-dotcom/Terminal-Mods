@@ -1,0 +1,1 @@
+{ "name": "hebrew-rtl", "version": "0.1.0", "description": "Hebrew right to left (prompt preview, your messages, replies) and code blocks in replies drawn in a blue frame", "author": { "name": "shleyger-dotcom" }, "license": "MIT","types": "./types/index.d.ts" }

@@ -11,6 +11,11 @@
       "name": "event-cards",
       "source": "./plugins/event-cards",
       "description": "Colored cards under important tool calls: edits, tests, commits, errors, deletes and pushes"
+    },
+    {
+      "name": "hebrew-rtl",
+      "source": "./plugins/hebrew-rtl",
+      "description": "Hebrew right to left (prompt preview, your messages, replies), blue frames around code, and a /split view"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Terminal Mods
 
-A marketplace of mods for Claude Code. It has two mods: `model-effort` and `event-cards`.
+A marketplace of mods for Claude Code. It has three mods: `model-effort`, `event-cards` and `hebrew-rtl`.
 
 ## The `model-effort` mod
 
@@ -45,6 +45,19 @@ File reads, searches and commands such as `ls` and `git status` get no card.
 To install it, add the marketplace as described below, then type `/plugin install event-cards@terminal-mods` and `/reload-plugins`.
 
 The mod recognises tests and deletions by the first words of a command. It misses `xargs rm`, `find -delete` and scripts that delete files. A command such as `npm test | tail` can show a green card when the tests failed. Do not use the cards as a safety control.
+
+## The `hebrew-rtl` mod
+
+The mod shows Hebrew right to left. It changes only the screen: the model receives your text as you typed it.
+
+- While you type Hebrew, a copy of the draft appears above the input line, set right.
+- Hebrew lines in your messages and in Claude's replies are set right to left.
+- Code blocks in replies are drawn in a blue frame.
+- `/split` turns a two-column view on and off: code and commands on the left, text on the right. Text and the code it explains get frames of the same color. The mod remembers the choice.
+
+To install it, add the marketplace as described below, then type `/plugin install hebrew-rtl@terminal-mods` and `/reload-plugins`.
+
+On a Hebrew line, only bold, inline code and link text keep their format: a link loses its address. Tables stay left to right. Arabic text is handled like Hebrew. The split view does not work on mobile.
 
 ## Requirements
 
