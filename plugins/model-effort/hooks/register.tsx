@@ -241,7 +241,8 @@ export const register: Register = (on, options) => {
     else if (!branchCache || now - branchCache.at >= BRANCHES_MS || activity.lastEnd >= branchCache.at) {
       const [git, trees] = await Promise.all([
         $.process
-          .run(['git', 'branch', '--sort=-committerdate', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
+          // The sort reads commits: without the flag, a partial clone's config can run a program on the fetch
+          .run(['git', '--no-lazy-fetch', 'branch', '--sort=-committerdate', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
           .catch(() => undefined),
         $.process.run(['git', '--no-optional-locks', 'worktree', 'list', '--porcelain'], { timeoutMs: 3000 }).catch(() => undefined),
       ])

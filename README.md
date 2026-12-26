@@ -69,6 +69,7 @@ On a Hebrew line, only bold, inline code and link text keep their format: a link
 ## Requirements
 
 - Claude Code version 2.1.325 or later.
+- Git 2.45 or later for the branch list. An older version shows no branch buttons.
 - Windows for the `/paste` button: it reads the clipboard through Windows PowerShell. On macOS and Linux the button shows an error message.
 
 ## Installation

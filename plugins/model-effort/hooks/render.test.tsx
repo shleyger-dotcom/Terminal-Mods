@@ -156,7 +156,7 @@ function branchEngine(on: any, draft = '', exitCode = 0, list = '*main\tD:/x\n d
   on('session.cwd', () => ({ value: 'D:/x' }))
   on('process.run', (_: any, e: any) => {
     seen.git.push([...e.argv])
-    const isList = e.argv[1] === 'branch'
+    const isList = e.argv.includes('branch')
     const isTrees = e.argv.includes('worktree')
     return { value: { exitCode: isList || isTrees ? 0 : exitCode, stdout: isList ? list : isTrees ? trees : '', stderr: isList || isTrees ? '' : 'fatal: refused\nmore', isStdoutTruncated: false, isStderrTruncated: false } }
   })
@@ -266,6 +266,8 @@ test('the current branch and worktree are the filled buttons', async ($, on) => 
   expect(await variant('tree-D:/x')).toBe('primary')
   expect(await variant('tree-D:/x-fix')).toBe('secondary')
   expect(seen.git.filter(argv => argv.includes('status'))).toEqual([])
+  const list = seen.git.find(argv => argv.includes('branch'))
+  expect(list?.slice(0, 3)).toEqual(['git', '--no-lazy-fetch', 'branch'])
   await ui.unmount()
 })
 
