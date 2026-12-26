@@ -16,7 +16,7 @@ The panel has seven boxes:
   - `5h` — the percentage of the 5-hour limit used, and the time the limit resets;
   - `7d` — the same for the 7-day limit, with the day of the week it resets.
 
-  The number changes color from green to yellow and red when a limit is near. If no data is available, the box shows `--%`.
+  Less than one hour before a reset, the mod shows the minutes left instead of the time. The label (`ctx`, `5h`, `7d`) changes color from green to yellow and red when a limit is near. If no data is available for a counter, its row shows `--%`.
 - **effort** — the model effort level: `low`, `medium`, `high`, `xhigh`, `max`. Click a level, and the mod runs `/effort`. The selected level is highlighted in cyan.
 - **actions** — quick commands, in one row below the other boxes. The box ends after the last command:
   - `/paste` — inserts the clipboard into the input line: text as is; an image is saved as a PNG file in `%TEMP%\claude-paste` and inserted as an `@` mention; files copied in File Explorer are inserted as `@` mentions;
