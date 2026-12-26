@@ -245,6 +245,24 @@ test('a skill that runs as a background agent shows until its report; an inline 
   expect(await rows()).toEqual(['code-review: medium dev', '0 running · 0 failed'])
 })
 
+test('a skill that reports no success is failed, with the output of a forked one', async ($, on) => {
+  let clock = 1000
+  on('clock.now', () => ({ value: clock }))
+  on('clock.every', () => ({ value: undefined }))
+  on('tool.call', { tool: 'Skill' }, (_, e) => {
+    clock += 4000
+    if (e.skill === 'inline') return { result: { success: false, commandName: e.skill } }
+    return { result: { success: false, commandName: e.skill, status: 'forked', agentId: 'a1', result: 'no such branch' } }
+  })
+
+  await $.tool.call({ tool: 'Skill', skill: 'inline' })
+  await $.tool.call({ tool: 'Skill', skill: 'code-review' })
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Text', text: /running · / }))?.text).toBe('0 running · 2 failed')
+  expect((await pane.find({ type: 'Text', text: /no such branch/ }))?.text).toBe('  no such branch')
+  await pane.unmount()
+})
+
 test('TaskStop ends the background task it stopped; a failed stop or another id leaves it running', async ($, on) => {
   let clock = 1000
   on('clock.now', () => ({ value: clock }))

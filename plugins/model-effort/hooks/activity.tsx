@@ -237,6 +237,8 @@ export const registerActivity: Register = on => {
     const ran = await next(e)
     if (ran.deny !== undefined) await drop($, e.tool_use_id)
     else if (ran.isError === true) await finish($, e.tool_use_id, 'failed', tailLines(ran.text ?? '', 3))
+    else if (!ran.result.success)
+      await finish($, e.tool_use_id, 'failed', ran.result.status === 'forked' ? tailLines(ran.result.result, 3) : [])
     else if (ran.result.status === 'forked' && ran.result.background === true)
       await finish($, e.tool_use_id, 'background', [], { bgId: ran.result.agentId })
     else await finish($, e.tool_use_id, 'done', [])
