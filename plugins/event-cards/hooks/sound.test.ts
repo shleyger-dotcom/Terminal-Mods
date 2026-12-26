@@ -6,7 +6,7 @@ const RAN = { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isS
 const END = { answer: '', durationMs: 1, turnId: 't1' }
 
 // Starts a session and returns the list of sounds played: one entry for each player process
-async function open($: Engine, on: On, isInteractive = true): Promise<string[]> {
+async function open($: Engine, on: On, isInteractive = true, result = RAN): Promise<string[]> {
   const played: string[] = []
   mock.store(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -16,7 +16,7 @@ async function open($: Engine, on: On, isInteractive = true): Promise<string[]> 
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('process.run', (_, e) => {
     played.push(e.argv.join(' '))
-    return { value: RAN }
+    return { value: result }
   })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive })
   return played
@@ -93,4 +93,29 @@ test('a headless session is silent', async ($, on) => {
   const played = await open($, on, false)
   await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
   expect(played).toEqual([])
+})
+
+test('a player that fails leaves its exit code and error in the debug log', async ($, on) => {
+  const logged: string[] = []
+  on('ui.log', (_, e) => {
+    logged.push(e.text)
+    return { value: undefined }
+  })
+  await open($, on, true, { ...RAN, exitCode: 1, stderr: 'no sound file\r\nAt line:1' })
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+  await $.session.state({ status: 'busy' }) // the hook does not wait for the player: let it finish
+  expect(logged).toEqual(['sound failed: exit code 1: no sound file'])
+})
+
+test('a player that works logs nothing', async ($, on) => {
+  const logged: string[] = []
+  on('ui.log', (_, e) => {
+    logged.push(e.text)
+    return { value: undefined }
+  })
+  const played = await open($, on)
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+  expect(played.length).toBe(1)
+  await $.session.state({ status: 'busy' }) // the hook does not wait for the player: let it finish
+  expect(logged).toEqual([])
 })

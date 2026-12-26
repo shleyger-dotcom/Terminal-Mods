@@ -11,9 +11,11 @@ const isSoundOn = async ($: EngineInterface): Promise<boolean> => (await $.store
 
 async function ring($: EngineInterface): Promise<void> {
   try {
-    if (await isSoundOn($)) await $.process.run(PLAY, { timeoutMs: 10000 })
+    if (!(await isSoundOn($))) return
+    const r = await $.process.run(PLAY, { timeoutMs: 10000 })
+    if (r.exitCode !== 0) throw new Error(`exit code ${r.exitCode}: ${r.stderr.trim().split(/\r?\n/)[0]}`)
   } catch (err: unknown) {
-    $.ui.log(`sound failed: ${String(err)}`, { to: 'debug' })
+    $.ui.log(`sound failed: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' })
   }
 }
 
