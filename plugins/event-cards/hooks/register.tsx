@@ -1,6 +1,7 @@
 import type { ElementTable, Register, RenderElement } from 'claude-code'
 
 import { cardFor, usageCard, type Card } from './cards'
+import { registerSound } from './sound'
 
 function draw({ Box, Text }: ElementTable, card: Card): RenderElement {
   return (
@@ -15,7 +16,9 @@ function draw({ Box, Text }: ElementTable, card: Card): RenderElement {
   )
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  registerSound(on, options)
+
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     const card = cardFor(e.props)
     if (card === null) return next(e)

@@ -10,7 +10,7 @@
     {
       "name": "event-cards",
       "source": "./plugins/event-cards",
-      "description": "Colored cards under important tool calls: edits, tests, commits, errors, deletes and pushes"
+      "description": "Colored cards under important tool calls: edits, tests, commits, errors, deletes and pushes; a sound when Claude waits for you"
     },
     {
       "name": "hebrew-rtl",

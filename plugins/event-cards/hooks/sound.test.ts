@@ -1,0 +1,96 @@
+import { expect, mock, test } from 'claude-code/testing'
+import type { On } from 'claude-code'
+import type { Engine } from 'claude-code/testing'
+
+const RAN = { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+const END = { answer: '', durationMs: 1, turnId: 't1' }
+
+// Starts a session and returns the list of sounds played: one entry for each player process
+async function open($: Engine, on: On, isInteractive = true): Promise<string[]> {
+  const played: string[] = []
+  mock.store(on)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.state', (_, e) => ({ status: e.status }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('process.run', (_, e) => {
+    played.push(e.argv.join(' '))
+    return { value: RAN }
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive })
+  return played
+}
+
+const start = ($: Engine, agentId?: string) => $.turn.start({ turnId: 't1', text: '', ...(agentId && { agentId }) })
+
+test('a finished turn plays notify.wav once', async ($, on) => {
+  const played = await open($, on)
+  await start($)
+  await $.session.state({ status: 'busy' })
+  await $.turn.complete({ ...END, reason: 'answer', isAborted: false })
+  expect(played).toEqual([])
+  await $.session.state({ status: 'idle' })
+  await $.session.state({ status: 'idle' })
+  expect(played.length).toBe(1)
+  expect(played[0]).toMatch(/notify\.wav/)
+})
+
+test('a turn that an error ended plays the sound', async ($, on) => {
+  const played = await open($, on)
+  await start($)
+  await $.turn.complete({ ...END, reason: 'error', isAborted: false })
+  await $.session.state({ status: 'idle' })
+  expect(played.length).toBe(1)
+})
+
+test('a turn the person interrupted is silent', async ($, on) => {
+  const played = await open($, on)
+  await start($)
+  await $.turn.complete({ ...END, reason: 'aborted', isAborted: true })
+  await $.session.state({ status: 'idle' })
+  expect(played).toEqual([])
+})
+
+test('a permission prompt, a question and a dialog during a turn play the sound', async ($, on) => {
+  const played = await open($, on)
+  await start($)
+  for (const waitingFor of ['permission prompt', 'input needed', 'dialog open'] as const)
+    await $.session.state({ status: 'waiting', waitingFor })
+  expect(played.length).toBe(3)
+})
+
+test('a dialog the person opened between turns is silent, a background agent asking is not', async ($, on) => {
+  const played = await open($, on)
+  await $.session.state({ status: 'waiting', waitingFor: 'dialog open' })
+  await $.session.state({ status: 'idle' })
+  expect(played).toEqual([])
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  expect(played.length).toBe(1)
+})
+
+test('the end of a subagent is silent', async ($, on) => {
+  const played = await open($, on)
+  await start($)
+  await start($, 'a1')
+  await $.turn.complete({ ...END, agentId: 'a1', reason: 'answer', isAborted: false })
+  await $.session.state({ status: 'busy' })
+  expect(played).toEqual([])
+})
+
+test('/sound turns the sound off and on', async ($, on) => {
+  const played = await open($, on)
+  const sound = () => $.command.run({ command: 'sound', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  expect((await sound()).text).toBe('звук выключен')
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+  expect(played).toEqual([])
+  expect((await sound()).text).toBe('звук включён')
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+  expect(played.length).toBe(1)
+})
+
+test('a headless session is silent', async ($, on) => {
+  const played = await open($, on, false)
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+  expect(played).toEqual([])
+})

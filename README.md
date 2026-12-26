@@ -49,6 +49,13 @@ The mod draws a colored card under an important tool call. The card text is in R
 
 File reads, searches and commands such as `ls` and `git status` get no card.
 
+The mod also plays the Windows sound `notify.wav` when Claude waits for you:
+
+- Claude finished its work, or an error stopped it;
+- Claude asks for a permission, asks a question, or shows a plan for approval.
+
+There is no sound when you stop Claude with Esc during its work. `/sound` turns the sound off and on, and the mod remembers the choice. The sound works only on Windows: PowerShell plays the file from `C:\Windows\Media`.
+
 To install it, add the marketplace as described below, then type `/plugin install event-cards@terminal-mods` and `/reload-plugins`.
 
 The mod recognises tests and deletions by the first words of a command. It misses `xargs rm`, `find -delete` and scripts that delete files. A command such as `npm test | tail` can show a green card when the tests failed. Do not use the cards as a safety control.

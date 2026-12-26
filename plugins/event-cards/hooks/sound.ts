@@ -1,0 +1,60 @@
+import type { EngineInterface, Register } from 'claude-code'
+
+const SOUND_KEY = 'sound' // in $.store: the choice outlives the session
+// The sound stays in Windows and is not copied here: it belongs to Microsoft.
+// $.audio.play is silent in a Windows terminal, so PowerShell plays the file
+const PLAY = ['powershell', '-NoProfile', '-Command', '(New-Object System.Media.SoundPlayer "$env:windir\\Media\\notify.wav").PlaySync()']
+
+const isSoundOn = async ($: EngineInterface): Promise<boolean> => (await $.store.get(SOUND_KEY)) !== false
+
+async function ring($: EngineInterface): Promise<void> {
+  try {
+    if (await isSoundOn($)) await $.process.run(PLAY, { timeoutMs: 10000 })
+  } catch (err: unknown) {
+    $.ui.log(`sound failed: ${String(err)}`, { to: 'debug' })
+  }
+}
+
+export const registerSound: Register = on => {
+  let isInteractive = false
+  let isTurnRunning = false
+  let isEndUnheard = false // a turn ended by itself, and the session is not idle yet
+
+  on('session.start', async ($, e, next) => {
+    isInteractive = e.isInteractive
+    const r = await next(e)
+    await $.command.register({ name: 'sound', description: 'Звук, когда Claude ждёт вас: включить или выключить' }).catch(() => undefined)
+    return r
+  })
+
+  on('command.run', { command: 'sound' }, async $ => {
+    const isOn = !(await isSoundOn($))
+    await $.store.set(SOUND_KEY, isOn)
+    return { text: isOn ? 'звук включён' : 'звук выключен' }
+  })
+
+  on('turn.start', ($, e, next) => {
+    if (e.agentId === undefined) {
+      isTurnRunning = true
+      isEndUnheard = false
+    }
+    return next(e)
+  })
+
+  on('turn.complete', ($, e, next) => {
+    if (e.agentId === undefined) {
+      isTurnRunning = false
+      isEndUnheard = !e.isAborted
+    }
+    return next(e)
+  })
+
+  on('session.state', ($, e, next) => {
+    // Between turns, a dialog is one that the person opened, such as /config
+    const isAsking = e.status === 'waiting' && (isTurnRunning || e.waitingFor !== 'dialog open')
+    const isDone = e.status === 'idle' && isEndUnheard
+    if (isDone) isEndUnheard = false
+    if (isInteractive && (isAsking || isDone)) void ring($)
+    return next(e)
+  })
+}
