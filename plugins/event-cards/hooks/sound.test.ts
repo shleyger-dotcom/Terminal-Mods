@@ -33,7 +33,7 @@ test('a finished turn plays notify.wav once', async ($, on) => {
   await $.session.state({ status: 'idle' })
   await $.session.state({ status: 'idle' })
   expect(played.length).toBe(1)
-  expect(played[0]).toMatch(/notify\.wav/)
+  expect(played[0]).toMatch(/^C:\\Windows\\System32\\.*powershell\.exe .*notify\.wav/)
 })
 
 test('a turn that an error ended plays the sound', async ($, on) => {

@@ -1,6 +1,6 @@
 {
   "name": "event-cards",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Colored cards under important tool calls: edits, tests, commits, errors, deletes and pushes; a sound when Claude waits for you",
   "author": { "name": "shleyger-dotcom" },
   "license": "MIT"

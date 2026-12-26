@@ -51,6 +51,9 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 const COMMANDS = ['paste', 'init', 'btw', 'rewind', 'clear', 'resume', 'context', 'compact', 'diff'] as const
 type CommandName = (typeof COMMANDS)[number]
 
+// The full path: a program with the same name in a PATH folder must not run instead
+const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+
 // Saves a clipboard image to %TEMP%\claude-paste as PNG; prints {kind:'files'|'text', value} as JSON
 const PASTE_PS =
   "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $i=Get-Clipboard -Format Image; if($i){$d=Join-Path $env:TEMP 'claude-paste'; [void](New-Item -ItemType Directory -Force $d); $p=Join-Path $d ('paste-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.png'); $i.Save($p,[Drawing.Imaging.ImageFormat]::Png); ConvertTo-Json -Compress @{kind='files';value=@($p)}; exit}; $f=Get-Clipboard -Format FileDropList; if($f){ConvertTo-Json -Compress @{kind='files';value=@($f|ForEach-Object FullName)}; exit}; ConvertTo-Json -Compress @{kind='text';value=[string](Get-Clipboard -Raw)}"
@@ -291,7 +294,7 @@ export const register: Register = (on, options) => {
     // shortcut: clipboard is read through Windows PowerShell; macOS/Linux get a toast. Upgrade when the API reads a clipboard
     const paste = async () => {
       try {
-        const r = await $.process.run(['powershell', '-NoProfile', '-Command', PASTE_PS], { timeoutMs: 10000 })
+        const r = await $.process.run([POWERSHELL, '-NoProfile', '-Command', PASTE_PS], { timeoutMs: 10000 })
         const clip = r.exitCode === 0 ? (JSON.parse(r.stdout) as Clip) : undefined
         const text = clip ? clipToPrompt(clip) : ''
         if (text === '') return void $.ui.toast('paste: clipboard is empty')
