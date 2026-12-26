@@ -213,6 +213,18 @@ export const registerActivity: Register = on => {
     return ran
   })
 
+  // A forked skill, such as /code-review, runs as a subagent that no Agent call started
+  on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
+    await start($, { id: e.tool_use_id, kind: 'agent', label: e.args ? `${e.skill}: ${e.args}` : e.skill })
+    const ran = await next(e)
+    if (ran.deny !== undefined) await drop($, e.tool_use_id)
+    else if (ran.isError === true) await finish($, e.tool_use_id, 'failed', tailLines(ran.text ?? '', 3))
+    else if (ran.result.status === 'forked' && ran.result.background === true)
+      await finish($, e.tool_use_id, 'background', [], { bgId: ran.result.agentId })
+    else await finish($, e.tool_use_id, 'done', [])
+    return ran
+  })
+
   // A background subagent ends here; the report passes on unchanged
   on('agent.report', async ($, e, next) => {
     const task = (await read($, tasks)).find(t => t.bgId === e.agentId && t.state === 'background')

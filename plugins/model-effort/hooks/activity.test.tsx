@@ -206,6 +206,45 @@ test('a press on a task shows all tasks, that one in full; the pane closes when 
   expect(closed).toEqual(['activity'])
 })
 
+test('a skill that runs as a background agent shows until its report; an inline or refused skill does not', async ($, on) => {
+  let clock = 1000
+  on('clock.now', () => ({ value: clock }))
+  on('clock.every', () => ({ value: undefined }))
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false } }))
+  on('tool.call', { tool: 'Skill' }, (_, e) => {
+    if (e.skill === 'refused') return { deny: 'no' }
+    if (e.skill === 'inline') return { result: { success: true, commandName: e.skill } }
+    return { result: { success: true, commandName: e.skill, status: 'forked', background: true, agentId: 'a1', result: 'launched' } }
+  })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  const rows = async (): Promise<(string | undefined)[]> => {
+    // A fast command makes the mod tick, so the pane draws at the current time
+    await $.tool.call({ tool: 'Bash', command: 'git status' })
+    const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const found = [
+      (await pane.find({ type: 'Text', text: /code-review/ }))?.text,
+      (await pane.find({ type: 'Text', text: /running · / }))?.text,
+    ]
+    await pane.unmount()
+    return found
+  }
+
+  await $.tool.call({ tool: 'Skill', skill: 'inline' })
+  await $.tool.call({ tool: 'Skill', skill: 'refused' }).catch(() => undefined)
+  await $.tool.call({ tool: 'Skill', skill: 'code-review', args: 'medium dev' })
+  clock += 4000
+  expect(await rows()).toEqual(['code-review: medium dev', '1 running · 0 failed'])
+
+  await $.agent.report({
+    agentId: 'a1',
+    subagentType: 'general-purpose',
+    provider: { plugin: 'engine', tier: 'core' },
+    status: 'completed',
+    text: 'no findings',
+  })
+  expect(await rows()).toEqual(['code-review: medium dev', '0 running · 0 failed'])
+})
+
 test('TaskStop ends the background task it stopped; a failed stop or another id leaves it running', async ($, on) => {
   let clock = 1000
   on('clock.now', () => ({ value: clock }))
