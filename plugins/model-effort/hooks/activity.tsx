@@ -9,6 +9,7 @@ const SHOW_AFTER_MS = 3000
 const TAIL_LINES = 6
 const TAIL_BYTES = 8192
 const MAX_TASKS = 50
+const TIMER_DEAD_MS = 3000
 
 // Change the tag when Task's fields change: it declines what an earlier version stored
 const tasks = atom({ plugin: 'model-effort', key: 'tasks' } as const, [], { shape: 'tasks-1' })
@@ -73,6 +74,7 @@ export function shortLabel(task: Task, width: number): string {
 export async function boxTasks($: Engine, rows: number): Promise<{ at: number; shown: Task[]; lastEnd: number }> {
   const at = (await read($, now)) || (await $.clock.now())
   const list = await read($, tasks)
+  if (list.length > 0) await keepTicking($)
   return {
     at,
     shown: list.filter(t => inBox(t, at)).slice(-rows),
@@ -81,6 +83,7 @@ export async function boxTasks($: Engine, rows: number): Promise<{ at: number; s
 }
 
 let timer: Timer | undefined
+let lastBeat = 0
 
 async function patch($: Engine, id: string, fn: (task: Task) => Task): Promise<void> {
   await update($, tasks, list => list.map(task => (task.id === id ? fn(task) : task)))
@@ -121,10 +124,25 @@ async function tick($: Engine): Promise<void> {
   }
 }
 
+// One refused period ends an interval and reports nothing: replace a timer that is silent for 3 s
+// shortcut: only a new task or a draw of the box checks it; upgrade when the API reports the end of a timer
+async function keepTicking($: Engine): Promise<void> {
+  const at = await $.clock.now()
+  if (timer !== undefined && at - lastBeat < TIMER_DEAD_MS) return
+  timer?.cancel()
+  lastBeat = at
+  timer = $.clock.every(1000, () => void beat($).catch(() => {}))
+}
+
+async function beat($: Engine): Promise<void> {
+  lastBeat = await $.clock.now()
+  await tick($)
+}
+
 async function start($: Engine, task: Omit<Task, 'startedAt' | 'state' | 'tail'>): Promise<void> {
   const startedAt = await $.clock.now()
   await update($, tasks, list => [...list, { ...task, startedAt, state: 'running' as const, tail: [] }].slice(-MAX_TASKS))
-  timer ??= $.clock.every(1000, () => void tick($).catch(() => {}))
+  await keepTicking($)
 }
 
 async function finish($: Engine, id: string, state: TaskState, tail: string[], extra: Partial<Task> = {}): Promise<void> {
@@ -137,7 +155,7 @@ async function finish($: Engine, id: string, state: TaskState, tail: string[], e
 export async function showTask($: Engine, id: string): Promise<void> {
   await update($, openTask, () => id)
   await $.ui.open({ id: PANE, title: TITLE })
-  timer ??= $.clock.every(1000, () => void tick($).catch(() => {}))
+  await keepTicking($)
 }
 
 async function drop($: Engine, id: string): Promise<void> {
@@ -152,7 +170,7 @@ export const registerActivity: Register = on => {
       .register({ name: 'new-branch', description: 'Create a git branch here and switch to it', argumentHint: '<name>' })
       .catch(() => undefined)
     // A reload stops the timer but keeps the tasks: start it again to update or forget them
-    if ((await read($, tasks)).length > 0) timer ??= $.clock.every(1000, () => void tick($).catch(() => {}))
+    if ((await read($, tasks)).length > 0) await keepTicking($)
     return next(e)
   })
 

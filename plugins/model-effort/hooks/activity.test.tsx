@@ -275,3 +275,70 @@ test('TaskStop ends the background task it stopped; a failed stop or another id 
   await $.tool.call({ tool: 'TaskStop', task_id: 'b7x' })
   expect(await footer()).toBe('0 running · 1 failed')
 })
+
+const HINT = {
+  plugin: 'model-effort',
+  component: 'PromptHint',
+  surface: 'terminal',
+  props: { isDraft: false, isWorking: false, hint: '' },
+} as const
+
+test('a refused timer period does not freeze the box: the next draw starts the timer again', async ($, on) => {
+  let clock = 1000
+  let periods = 0
+  on('clock.now', () => ({ value: clock }))
+  on('clock.every', async () => {
+    periods += 1
+    if (periods === 1 || periods > 20) return { deny: 'refused' }
+    clock += 1000
+    await new Promise<void>(resolve => setTimeout(resolve, 5))
+    return { value: undefined }
+  })
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ deny: 'no usage' }))
+  on('session.repo', () => ({ value: null }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' } }))
+
+  await $.tool.call({ tool: 'Bash', command: 'sleep 90', run_in_background: true })
+  clock += 5000
+  await (await $.ui.mount(HINT)).unmount()
+  await new Promise<void>(resolve => setTimeout(resolve, 100))
+
+  const box = await $.ui.mount(HINT)
+  expect((await box.find({ type: 'Text', text: /sleep 90/ }))?.text).toBe(' sleep 90    ')
+  await box.unmount()
+})
+
+test('a draw starts no timer without tasks, and no second one while the first is alive', async ($, on) => {
+  let clock = 1000
+  let timers = 0
+  on('clock.now', () => ({ value: clock }))
+  // A period that never ends: each request here is a new timer
+  on('clock.every', () => {
+    timers += 1
+    return new Promise<never>(() => {})
+  })
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ deny: 'no usage' }))
+  on('session.repo', () => ({ value: null }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' } }))
+  const draw = async (): Promise<void> => (await $.ui.mount(HINT)).unmount()
+
+  await draw()
+  expect(timers).toBe(0)
+  await $.tool.call({ tool: 'Bash', command: 'sleep 90', run_in_background: true })
+  clock += 2999
+  await draw()
+  expect(timers).toBe(1)
+  clock += 1
+  await draw()
+  expect(timers).toBe(2)
+})
