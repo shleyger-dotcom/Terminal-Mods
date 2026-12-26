@@ -103,7 +103,7 @@ test('the activity box shows a long task, and git runs again only after a task e
   const ui = await mount()
   expect((await ui.find({ type: 'Text', text: /npm test/ }))?.text).toBe(' npm test    ')
   expect((await ui.find({ type: 'Text', text: /4s/ }))?.text).toBe('    4s')
-  expect((await ui.find({ type: 'Text', text: 'main' }))?.text).toBe('main')
+  expect((await ui.find({ type: 'Button', key: 'branch-main' }))?.props.label).toBe('⎇ main')
   expect(gitRuns).toBe(2)
   await ui.unmount()
 })

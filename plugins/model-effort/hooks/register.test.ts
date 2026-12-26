@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { clipToPrompt, currentModel, MODELS, parseBranches, stepEffort, windowStart } from './register'
+import { branchChoices, clipToPrompt, currentModel, MODELS, parseBranches, parseWorktrees, stepEffort, windowStart } from './register'
 
 test('a main-loop step names the effort to highlight', () => {
   expect(stepEffort({ effort: 'high' })).toBe('high')
@@ -48,4 +48,22 @@ test('git branch output becomes branches with their worktree; a detached HEAD is
   ])
   expect(parseBranches('*(HEAD detached at abc)\t\n')[0]?.isReal).toBe(false)
   expect(parseBranches('')).toEqual([])
+})
+
+test('branch buttons: the current one first, a detached HEAD left out, the rest counted', () => {
+  const branches = parseBranches(' a\t\n b\t\n*c\t\n(HEAD detached at abc)\t\n')
+  const { shown, more } = branchChoices(branches, 2)
+  expect(shown.map(b => b.name)).toEqual(['c', 'a'])
+  expect(more).toBe(1)
+  expect(branchChoices([], 8)).toEqual({ shown: [], more: 0 })
+})
+
+test('git worktree output becomes checkouts; the deepest one holding the folder is current', () => {
+  const out = 'worktree D:/x\r\nbranch refs/heads/main\r\n\r\nworktree D:/x/.wt\r\ndetached\r\n'
+  expect(parseWorktrees(out, 'd:\\X\\.wt\\src')).toEqual([
+    { path: 'D:/x', branch: 'main', isCurrent: false },
+    { path: 'D:/x/.wt', branch: 'detached', isCurrent: true },
+  ])
+  expect(parseWorktrees(out, '').some(t => t.isCurrent)).toBe(false)
+  expect(parseWorktrees('', 'D:/x')).toEqual([])
 })

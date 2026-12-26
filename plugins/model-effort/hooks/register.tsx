@@ -9,11 +9,10 @@ const chosenEffort = atom({ plugin: 'model-effort', key: 'chosenEffort' } as con
 const collapsed = atom({ plugin: 'model-effort', key: 'collapsed' } as const, false)
 // null: the window follows the current row; a number: where the arrows left it
 const modelScroll = atom({ plugin: 'model-effort', key: 'modelScroll' } as const, null)
-const branchScroll = atom({ plugin: 'model-effort', key: 'branchScroll' } as const, null)
-// Uncommitted entries at the last press of the badge; null: not counted
-const dirtyCount = atom({ plugin: 'model-effort', key: 'dirtyCount' } as const, null)
 
 const ROWS = 5
+const MAX_BRANCH_BUTTONS = 8
+const MAGENTA = '#d946ef'
 
 // Newest release first. shortcut: a fixed list, a mod cannot ask for the available models; edit it on a new release
 export const MODELS = [
@@ -85,7 +84,7 @@ function resetLabel(iso: string | undefined, now: number, withDay: boolean): str
 
 // The activity box redraws every second while a task runs: keep the branches instead of running git each time
 const BRANCHES_MS = 5000
-let branchCache: { at: number; branches: Branch[] } | undefined
+let branchCache: { at: number; branches: Branch[]; worktrees: Worktree[] } | undefined
 
 /** `tree`: the worktree that has the branch checked out, '' for none. */
 export type Branch = { name: string; isHead: boolean; tree: string; isReal: boolean }
@@ -102,28 +101,41 @@ export function parseBranches(stdout: string): Branch[] {
     })
 }
 
+/** The branch buttons: the current one first, then the rest as git sorts them, at most `max`. */
+export function branchChoices(branches: readonly Branch[], max: number): { shown: Branch[]; more: number } {
+  const all = branches.filter(b => b.isReal).sort((a, b) => Number(b.isHead) - Number(a.isHead))
+  return { shown: all.slice(0, max), more: Math.max(0, all.length - max) }
+}
+
+/** One checkout of the repository: where it lives, what it has out, and whether the session is in it. */
+export type Worktree = { path: string; branch: string; isCurrent: boolean }
+
+/** `git worktree list --porcelain` as checkouts; the one holding `cwd` (the deepest match) is the current one. */
+export function parseWorktrees(text: string, cwd: string): Worktree[] {
+  const norm = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  const trees = text
+    .split(/\r?\n\r?\n/)
+    .map(block => block.split(/\r?\n/))
+    .filter(lines => lines.some(l => l.startsWith('worktree ')))
+    .map(lines => {
+      const path = lines.find(l => l.startsWith('worktree '))!.slice('worktree '.length).replace(/\\/g, '/')
+      const ref = lines.find(l => l.startsWith('branch '))?.slice('branch '.length).replace('refs/heads/', '')
+      return { path, branch: ref ?? (lines.includes('bare') ? 'bare' : 'detached') }
+    })
+  const here = norm(cwd)
+  const holder = trees
+    .filter(t => here === norm(t.path) || here.startsWith(`${norm(t.path)}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0]
+  return trees.map(t => ({ ...t, isCurrent: t === holder }))
+}
+
+const baseName = (path: string): string => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 const errorText = (err: unknown): string => String((err as Error)?.message ?? err).slice(0, 80)
 const firstLine = (text: string): string => (text.trim().split('\n')[0] ?? '').slice(0, 120)
 
-// Runs only on a press, never by itself: status reads the files, so a repository's own config can start a program
-async function showDirty($: EngineInterface): Promise<void> {
-  try {
-    const r = await $.process.run(
-      ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', 'status', '--porcelain'],
-      { timeoutMs: 10000 },
-    )
-    if (r.exitCode !== 0) return void $.ui.toast(`git status: ${firstLine(r.stderr)}`)
-    await update($, dirtyCount, () => r.stdout.split(/\r?\n/).filter(Boolean).length)
-  } catch (err: unknown) {
-    $.ui.toast(`git status failed: ${errorText(err)}`)
-  }
-}
-
-// The branches and the current one changed: read them again, and open the list at the current one
+// The branches and the current one changed: read them again
 async function reloadBranches($: EngineInterface): Promise<void> {
   branchCache = undefined
-  await update($, branchScroll, () => null)
-  await update($, dirtyCount, () => null)
   $.ui.invalidate('ui.render')
 }
 
@@ -139,14 +151,14 @@ async function enterWorktree($: EngineInterface, path: string): Promise<void> {
 }
 
 // A branch held by another worktree cannot be switched to here (git refuses), so go to that worktree
-async function chooseBranch($: EngineInterface, branch: Branch): Promise<void> {
-  if (branch.isHead) return
-  if (branch.tree !== '') return enterWorktree($, branch.tree)
+async function chooseBranch($: EngineInterface, branch: string, worktrees: readonly Worktree[]): Promise<void> {
+  const holder = worktrees.find(t => t.branch === branch && !t.isCurrent)
+  if (holder) return enterWorktree($, holder.path)
   try {
-    const r = await $.process.run(['git', 'switch', branch.name], { timeoutMs: 15000 })
-    if (r.exitCode !== 0) $.ui.toast(`switch ${branch.name}: ${firstLine(r.stderr)}`)
+    const r = await $.process.run(['git', 'switch', branch], { timeoutMs: 15000 })
+    if (r.exitCode !== 0) $.ui.toast(`switch ${branch}: ${firstLine(r.stderr)}`)
   } catch (err: unknown) {
-    $.ui.toast(`switch ${branch.name} failed: ${errorText(err)}`)
+    $.ui.toast(`switch ${branch} failed: ${errorText(err)}`)
   }
   await reloadBranches($)
 }
@@ -227,21 +239,24 @@ export const register: Register = (on, options) => {
     const activity = await boxTasks($, ROWS)
     if (!repo) branchCache = undefined
     else if (!branchCache || now - branchCache.at >= BRANCHES_MS || activity.lastEnd >= branchCache.at) {
-      const git = await $.process
-        .run(['git', 'branch', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
-        .catch(() => undefined)
-      branchCache = { at: now, branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [] }
+      const [git, trees] = await Promise.all([
+        $.process
+          .run(['git', 'branch', '--sort=-committerdate', '--format=%(HEAD)%(refname:short)%09%(worktreepath)'], { timeoutMs: 3000 })
+          .catch(() => undefined),
+        $.process.run(['git', '--no-optional-locks', 'worktree', 'list', '--porcelain'], { timeoutMs: 3000 }).catch(() => undefined),
+      ])
+      branchCache = {
+        at: now,
+        branches: git?.exitCode === 0 ? parseBranches(git.stdout) : [],
+        worktrees: trees?.exitCode === 0 ? parseWorktrees(trees.stdout, cwd ?? '') : [],
+      }
     }
-    const branches = branchCache?.branches ?? []
-    const head = branches.findIndex(b => b.isHead)
-    const trees = branches.filter(b => b.tree !== '')
-    const branchStart = windowStart(await read($, branchScroll), head, branches.length, ROWS)
-
-    const dirty = await read($, dirtyCount)
+    const choices = branchChoices(branchCache?.branches ?? [], MAX_BRANCH_BUTTONS)
+    const worktrees = branchCache?.worktrees ?? []
 
     // Title row with the arrows, so scrolling costs no height; a list that fits has none
     const title = (
-      name: 'models' | 'branches',
+      name: 'models',
       text: string,
       color: string,
       start: number,
@@ -250,13 +265,6 @@ export const register: Register = (on, options) => {
     ) => (
       <Box>
         <Text bold color={color}>{text}</Text>
-        {name === 'branches' && repo && (
-          <Box marginLeft={1}>
-            <Button key="dirty" onPress={() => void showDirty($)}>
-              <Text color="yellow">{`●${dirty ?? '?'}`}</Text>
-            </Button>
-          </Box>
-        )}
         {total > ROWS && (
           <Box marginLeft={1}>
             <Button key={`${name}-up`} onPress={() => move(windowStart(start - 1, 0, total, ROWS))}>
@@ -342,45 +350,36 @@ export const register: Register = (on, options) => {
             </Button>
           ))}
         </Box>
-        <Box borderStyle="round" borderColor="magenta" paddingX={1} marginLeft={1}>
+        {/* Click a branch to switch to it, a worktree to move into it; the filled button is where this session is. */}
+        <Box borderStyle="round" borderColor={MAGENTA} flexDirection="row" paddingX={1} marginLeft={1}>
           <Box flexDirection="column">
-            {title('branches', 'branches', 'magenta', branchStart, branches.length, to => void update($, branchScroll, () => to))}
-            {!repo ? (
-              <Text dimColor>no git</Text>
-            ) : branches.length === 0 ? (
-              <Text dimColor>no commits</Text>
-            ) : (
-              branches.slice(branchStart, branchStart + ROWS).map(b =>
-                b.isReal ? (
-                  <Button key={`branch-${b.name}`} onPress={() => void chooseBranch($, b)}>
-                    <Text bold={b.isHead} color={b.isHead ? 'cyan' : undefined}>
-                      {!b.isHead && b.tree !== '' ? `${b.name} ⧉` : b.name}
-                    </Text>
-                  </Button>
-                ) : (
-                  <Text key={b.name} bold color="cyan">
-                    {b.name}
-                  </Text>
-                ),
-              )
-            )}
-            {repo && (
-              <Button key="new-branch" onPress={() => void seedNewBranch($)}>
-                <Text dimColor>+ new branch</Text>
-              </Button>
-            )}
+            <Text color={MAGENTA} weight="bold">branches</Text>
+            {repo ? '' : <Text dimColor>no git</Text>}
+            {choices.shown.map(branch => (
+              <Button
+                key={`branch-${branch.name}`}
+                label={`⎇ ${branch.name}${worktrees.some(t => t.branch === branch.name && !t.isCurrent) ? ' ⧉' : ''}`}
+                variant={branch.isHead ? 'primary' : 'secondary'}
+                onPress={() => void chooseBranch($, branch.name, worktrees)}
+              />
+            ))}
+            {choices.more > 0 ? <Text dimColor>{`+${choices.more} more`}</Text> : ''}
+            {repo ? <Button key="new-branch" label="+ new branch" variant="secondary" onPress={() => void seedNewBranch($)} /> : ''}
           </Box>
-          {repo && trees.length > 1 && (
-            <Box flexDirection="column" marginLeft={1}>
-              <Text bold color="magenta">worktrees</Text>
-              {trees.map(b => (
-                <Button key={`tree-${b.tree}`} onPress={() => void (b.isHead ? undefined : enterWorktree($, b.tree))}>
-                  <Text bold={b.isHead} color={b.isHead ? 'cyan' : undefined}>
-                    {`${b.tree.split(/[\\/]/).filter(Boolean).pop() ?? b.tree} · ${b.name}`}
-                  </Text>
-                </Button>
+          {worktrees.length > 1 ? (
+            <Box flexDirection="column" paddingLeft={1}>
+              <Text color={MAGENTA} weight="bold">worktrees</Text>
+              {worktrees.map(tree => (
+                <Button
+                  key={`tree-${tree.path}`}
+                  label={`${baseName(tree.path)} · ${tree.branch}`}
+                  variant={tree.isCurrent ? 'primary' : 'secondary'}
+                  onPress={() => void enterWorktree($, tree.path)}
+                />
               ))}
             </Box>
+          ) : (
+            ''
           )}
         </Box>
         <Box flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1} marginLeft={1} minWidth={24}>

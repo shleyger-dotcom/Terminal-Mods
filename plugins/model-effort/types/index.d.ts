@@ -23,8 +23,6 @@ declare module 'claude-code' {
       chosenEffort: string | null
       collapsed: boolean
       modelScroll: number | null
-      branchScroll: number | null
-      dirtyCount: number | null
       tasks: Shaped<Task[]>
       now: number
       openTask: string | null

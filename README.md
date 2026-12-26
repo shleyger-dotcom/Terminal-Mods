@@ -27,11 +27,10 @@ The panel has seven boxes:
   - `/resume` — runs `/resume`;
   - `/context`, `/compact`, `/diff` — run the command of the same name.
 - **path** — the folder the session works in, to the right of the actions box. In a narrow window it moves to the next line.
-- **branches** — the branches of the git repository in the current folder, five at a time, with `▲` and `▼` to scroll. The list opens at the current branch. If there is no repository, the box shows `no git`.
-  - `●?` next to the title: click it to count the files that are changed or new and not committed. `●3` means three of them; a new folder counts as one. The number does not update by itself: click again. The mod runs `git status` only on this click.
+- **branches** — a `⎇` button for each branch of the git repository in the current folder. The current branch is first and filled, then the branches with the newest commits. The box shows eight branches and `+N more` for the rest. If there is no repository, the box shows `no git`.
   - Click a branch, and the mod runs `git switch`. If git refuses, a message shows the reason. A switch changes the files in the folder, so do not click while Claude is working.
   - `⧉` marks a branch that another worktree has checked out. A click moves the session into that worktree.
-  - A `worktrees` column appears when two or more worktrees have a branch checked out.
+  - A `worktrees` column appears when the repository has two or more worktrees. The worktree of the session is filled.
   - `+ new branch` types `/new-branch ` into the input line. You add the name, and the mod creates the branch and switches to it.
 - **activity** — shell commands and subagents that run 3 seconds or longer, up to five: status, name and time. `●` is running, `◐` runs in the background, `✓` is done, `✗` failed. A finished task stays for 5 seconds, and then the mod forgets it. Click a task to open a pane with all current tasks and their last output lines; the clicked one shows its full command. The pane closes when the last task leaves the box. A command that is not in the background shows its output only after it ends. `/activity` opens the same pane, and it stays open.
 - **compact** — collapses the panel to one `expand` button, which brings the panel back.

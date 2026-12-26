@@ -146,18 +146,19 @@ test('a main-loop request asks for a redraw, a subagent request does not', async
 })
 
 // A repository with the current branch, a free one, and one checked out in another worktree
-function branchEngine(on: any, draft = '', exitCode = 0, status = '') {
+function branchEngine(on: any, draft = '', exitCode = 0, list = '*main\tD:/x\n dev\t\n fix\tD:/x-fix\n') {
   const seen = { git: [] as string[][], entered: [] as string[], filled: [] as string[], toasts: [] as string[] }
-  const list = '*main\tD:/x\n dev\t\n fix\tD:/x-fix\n'
+  const trees = 'worktree D:/x\nbranch refs/heads/main\n\nworktree D:/x-fix\nbranch refs/heads/fix\n'
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
   on('session.usage', () => ({ deny: 'no usage' }))
   on('session.repo', () => ({ value: { root: 'D:/x', remote: null, internal: false, name: 'x' } }))
   on('clock.now', () => ({ value: 0 }))
+  on('session.cwd', () => ({ value: 'D:/x' }))
   on('process.run', (_: any, e: any) => {
     seen.git.push([...e.argv])
     const isList = e.argv[1] === 'branch'
-    const isStatus = e.argv.includes('status')
-    return { value: { exitCode: isList ? 0 : exitCode, stdout: isList ? list : isStatus ? status : '', stderr: isList ? '' : 'fatal: refused\nmore', isStdoutTruncated: false, isStderrTruncated: false } }
+    const isTrees = e.argv.includes('worktree')
+    return { value: { exitCode: isList || isTrees ? 0 : exitCode, stdout: isList ? list : isTrees ? trees : '', stderr: isList || isTrees ? '' : 'fatal: refused\nmore', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('tool.call', { tool: 'EnterWorktree' }, (_: any, e: any) => {
     seen.entered.push(e.path)
@@ -196,7 +197,7 @@ test('a press on a free branch runs git switch', async ($, on) => {
 test('a branch held by another worktree moves the session there instead', async ($, on) => {
   const seen = branchEngine(on)
   const ui = await $.ui.mount(HINT)
-  expect((await ui.find({ type: 'Text', text: /fix ⧉/ }))?.text).toBe('fix ⧉')
+  expect((await ui.find({ type: 'Button', key: 'branch-fix' }))?.props.label).toBe('⎇ fix ⧉')
   await ui.press({ key: 'branch-fix' })
   await ui.press({ key: 'tree-D:/x-fix' })
   await settled()
@@ -256,48 +257,40 @@ test('the context, compact and diff buttons run their command', async ($, on) =>
   await ui.unmount()
 })
 
-const ranStatus = (git: string[][]) => git.filter(argv => argv.includes('status'))
-
-test('the panel never runs git status by itself', async ($, on) => {
-  const seen = branchEngine(on, '', 0, ' M a.ts\n')
+test('the current branch and worktree are the filled buttons', async ($, on) => {
+  const seen = branchEngine(on)
   const ui = await $.ui.mount(HINT)
-  expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe('●?')
-  expect(ranStatus(seen.git)).toEqual([])
+  const variant = async (key: string) => (await ui.find({ type: 'Button', key }))?.props.variant
+  expect(await variant('branch-main')).toBe('primary')
+  expect(await variant('branch-dev')).toBe('secondary')
+  expect(await variant('tree-D:/x')).toBe('primary')
+  expect(await variant('tree-D:/x-fix')).toBe('secondary')
+  expect(seen.git.filter(argv => argv.includes('status'))).toEqual([])
   await ui.unmount()
 })
 
-for (const [name, status, badge] of [
-  ['changed files', ' M a.ts\n?? b.ts\n', '●2'],
-  ['a clean tree', '', '●0'],
-] as const)
-  test(`a press on the badge counts ${name}`, async ($, on) => {
-    const seen = branchEngine(on, '', 0, status)
-    const ui = await $.ui.mount(HINT)
-    await ui.press({ key: 'dirty' })
-    await settled()
-    expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe(badge)
-    expect(ranStatus(seen.git)).toHaveLength(1)
-    expect(ranStatus(seen.git)[0]).toContain('core.fsmonitor=false')
-    await ui.unmount()
+test('more than eight branches: eight buttons, the current one first, then a count', async ($, on) => {
+  const others = Array.from({ length: 9 }, (_, i) => ` b${i}\t\n`).join('')
+  branchEngine(on, '', 0, `${others}*main\tD:/x\n`)
+  const ui = await $.ui.mount(HINT)
+  const keys = (await ui.findAll({ type: 'Button' })).map(b => String(b.key)).filter(k => k.startsWith('branch-'))
+  expect(keys).toHaveLength(8)
+  expect(keys[0]).toBe('branch-main')
+  expect((await ui.find({ type: 'Text', text: '+2 more' }))?.text).toBe('+2 more')
+  await ui.unmount()
+})
+
+test('outside a repository the box says no git and offers no new branch', async ($, on) => {
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ deny: 'no usage' }))
+  on('session.repo', () => ({ value: null }))
+  on('clock.now', () => ({ value: 0 }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
   })
-
-test('a failed git status keeps the question mark and says why', async ($, on) => {
-  const seen = branchEngine(on, '', 128)
   const ui = await $.ui.mount(HINT)
-  await ui.press({ key: 'dirty' })
-  await settled()
-  expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe('●?')
-  expect(seen.toasts).toEqual(['git status: fatal: refused'])
-  await ui.unmount()
-})
-
-test('a branch switch drops the old count', async ($, on) => {
-  branchEngine(on, '', 0, ' M a.ts\n')
-  const ui = await $.ui.mount(HINT)
-  await ui.press({ key: 'dirty' })
-  await settled()
-  await ui.press({ key: 'branch-dev' })
-  await settled()
-  expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe('●?')
+  expect((await ui.find({ type: 'Text', text: 'no git' }))?.text).toBe('no git')
+  expect(await ui.find({ type: 'Button', key: 'new-branch' })).toBe(undefined)
   await ui.unmount()
 })
