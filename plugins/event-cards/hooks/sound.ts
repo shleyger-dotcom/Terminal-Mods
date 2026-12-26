@@ -22,7 +22,15 @@ async function ring($: EngineInterface): Promise<void> {
 export const registerSound: Register = on => {
   let isInteractive = false
   let isTurnRunning = false
-  let isEndUnheard = false // a turn ended by itself, and the session is not idle yet
+  let isIdle = true
+  let isEndUnheard = false // a turn ended by itself, and its sound is not played yet
+
+  // Slower mods hear turn.complete first, so idle can come before it: both events ask this
+  const isDone = (): boolean => {
+    if (!isIdle || !isEndUnheard) return false
+    isEndUnheard = false
+    return isInteractive
+  }
 
   on('session.start', async ($, e, next) => {
     isInteractive = e.isInteractive
@@ -49,6 +57,7 @@ export const registerSound: Register = on => {
     if (e.agentId === undefined) {
       isTurnRunning = false
       isEndUnheard = !e.isAborted
+      if (isDone()) void ring($)
     }
     return next(e)
   })
@@ -56,9 +65,8 @@ export const registerSound: Register = on => {
   on('session.state', ($, e, next) => {
     // Between turns, a dialog is one that the person opened, such as /config
     const isAsking = e.status === 'waiting' && (isTurnRunning || e.waitingFor !== 'dialog open')
-    const isDone = e.status === 'idle' && isEndUnheard
-    if (isDone) isEndUnheard = false
-    if (isInteractive && (isAsking || isDone)) void ring($)
+    isIdle = e.status === 'idle'
+    if ((isInteractive && isAsking) || isDone()) void ring($)
     return next(e)
   })
 }

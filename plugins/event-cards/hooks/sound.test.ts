@@ -36,6 +36,38 @@ test('a finished turn plays notify.wav once', async ($, on) => {
   expect(played[0]).toMatch(/^C:\\Windows\\System32\\.*powershell\.exe .*notify\.wav/)
 })
 
+test('a turn whose end is heard after idle plays the sound once', async ($, on) => {
+  const played = await open($, on)
+  await $.session.state({ status: 'busy' })
+  await start($)
+  await $.session.state({ status: 'idle' })
+  expect(played).toEqual([])
+  await $.turn.complete({ ...END, reason: 'answer', isAborted: false })
+  expect(played.length).toBe(1)
+  await $.session.state({ status: 'idle' })
+  expect(played.length).toBe(1)
+})
+
+test('an interrupted turn whose end is heard after idle is silent', async ($, on) => {
+  const played = await open($, on)
+  await $.session.state({ status: 'busy' })
+  await start($)
+  await $.session.state({ status: 'idle' })
+  await $.turn.complete({ ...END, reason: 'aborted', isAborted: true })
+  await $.session.state({ status: 'busy' })
+  expect(played).toEqual([])
+})
+
+test('a turn that leaves a background agent running plays the sound when the agent ends', async ($, on) => {
+  const played = await open($, on)
+  await $.session.state({ status: 'busy' })
+  await start($)
+  await $.turn.complete({ ...END, reason: 'answer', isAborted: false })
+  expect(played).toEqual([])
+  await $.session.state({ status: 'idle' })
+  expect(played.length).toBe(1)
+})
+
 test('a turn that an error ended plays the sound', async ($, on) => {
   const played = await open($, on)
   await start($)
