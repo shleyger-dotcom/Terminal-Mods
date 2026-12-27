@@ -1,11 +1,14 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 const SOUND_KEY = 'sound' // in $.store: the choice outlives the session
-// The sound stays in Windows and is not copied here: it belongs to Microsoft.
+// The person's own sound, or else the Windows one. Neither is copied here: they belong to others.
 // $.audio.play is silent in a Windows terminal, so PowerShell plays the file
 // The full path: a program with the same name in a PATH folder must not run instead
 const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
-const PLAY = [POWERSHELL, '-NoProfile', '-Command', '(New-Object System.Media.SoundPlayer "$env:windir\\Media\\notify.wav").PlaySync()']
+const PLAY = [POWERSHELL, '-NoProfile', '-Command', [
+  'try { (New-Object System.Media.SoundPlayer "$env:USERPROFILE\\.claude\\sounds\\wait.wav").PlaySync() }',
+  'catch { (New-Object System.Media.SoundPlayer "$env:windir\\Media\\notify.wav").PlaySync() }', // no file, or not a PCM WAV
+].join(' ')]
 
 const isSoundOn = async ($: EngineInterface): Promise<boolean> => (await $.store.get(SOUND_KEY)) !== false
 

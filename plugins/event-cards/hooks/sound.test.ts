@@ -24,7 +24,7 @@ async function open($: Engine, on: On, isInteractive = true, result = RAN): Prom
 
 const start = ($: Engine, agentId?: string) => $.turn.start({ turnId: 't1', text: '', ...(agentId && { agentId }) })
 
-test('a finished turn plays notify.wav once', async ($, on) => {
+test('a finished turn plays the sound of the person, or notify.wav, once', async ($, on) => {
   const played = await open($, on)
   await start($)
   await $.session.state({ status: 'busy' })
@@ -33,7 +33,7 @@ test('a finished turn plays notify.wav once', async ($, on) => {
   await $.session.state({ status: 'idle' })
   await $.session.state({ status: 'idle' })
   expect(played.length).toBe(1)
-  expect(played[0]).toMatch(/^C:\\Windows\\System32\\.*powershell\.exe .*notify\.wav/)
+  expect(played[0]).toMatch(/^C:\\Windows\\System32\\.*powershell\.exe .*\.claude\\sounds\\wait\.wav.*catch.*notify\.wav/)
 })
 
 test('a turn whose end is heard after idle plays the sound once', async ($, on) => {
