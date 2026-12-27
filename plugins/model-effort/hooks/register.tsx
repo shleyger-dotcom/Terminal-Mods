@@ -406,7 +406,7 @@ export const register: Register = (on, options) => {
         </Box>
         </Box>
         <Box flexWrap="wrap" width="100%" columnGap={1}>
-          <Box flexWrap="wrap" flexShrink={1} columnGap={3} borderStyle="round" borderColor="yellow" paddingX={1}>
+          <Box flexWrap="wrap" flexShrink={1} columnGap={1} borderStyle="round" borderColor="yellow" paddingX={1}>
             <Text bold color="yellow">actions</Text>
             {COMMANDS.map(name => (
               <Button key={name} onPress={press[name]}>
