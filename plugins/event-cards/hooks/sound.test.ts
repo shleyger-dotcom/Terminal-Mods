@@ -84,12 +84,23 @@ test('a turn the person interrupted is silent', async ($, on) => {
   expect(played).toEqual([])
 })
 
-test('a permission prompt, a question and a dialog during a turn play the sound', async ($, on) => {
+test('a permission prompt and a question during a turn play the sound', async ($, on) => {
   const played = await open($, on)
   await start($)
-  for (const waitingFor of ['permission prompt', 'input needed', 'dialog open'] as const)
+  for (const waitingFor of ['permission prompt', 'input needed'] as const)
     await $.session.state({ status: 'waiting', waitingFor })
-  expect(played.length).toBe(3)
+  expect(played.length).toBe(2)
+})
+
+test('a dialog the person opened during a turn is silent, the end of that turn is not', async ($, on) => {
+  const played = await open($, on)
+  await start($)
+  await $.session.state({ status: 'busy' })
+  await $.session.state({ status: 'waiting', waitingFor: 'dialog open' })
+  await $.turn.complete({ ...END, reason: 'answer', isAborted: false })
+  expect(played).toEqual([])
+  await $.session.state({ status: 'idle' })
+  expect(played.length).toBe(1)
 })
 
 test('a dialog the person opened between turns is silent, a background agent asking is not', async ($, on) => {

@@ -21,7 +21,6 @@ async function ring($: EngineInterface): Promise<void> {
 
 export const registerSound: Register = on => {
   let isInteractive = false
-  let isTurnRunning = false
   let isIdle = true
   let isEndUnheard = false // a turn ended by itself, and its sound is not played yet
 
@@ -46,16 +45,12 @@ export const registerSound: Register = on => {
   })
 
   on('turn.start', ($, e, next) => {
-    if (e.agentId === undefined) {
-      isTurnRunning = true
-      isEndUnheard = false
-    }
+    if (e.agentId === undefined) isEndUnheard = false
     return next(e)
   })
 
   on('turn.complete', ($, e, next) => {
     if (e.agentId === undefined) {
-      isTurnRunning = false
       isEndUnheard = !e.isAborted
       if (isDone()) void ring($)
     }
@@ -63,8 +58,8 @@ export const registerSound: Register = on => {
   })
 
   on('session.state', ($, e, next) => {
-    // Between turns, a dialog is one that the person opened, such as /config
-    const isAsking = e.status === 'waiting' && (isTurnRunning || e.waitingFor !== 'dialog open')
+    // 'dialog open' is a dialog that the person opened, such as /config
+    const isAsking = e.status === 'waiting' && e.waitingFor !== 'dialog open'
     isIdle = e.status === 'idle'
     if ((isInteractive && isAsking) || isDone()) void ring($)
     return next(e)
