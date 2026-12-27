@@ -6,10 +6,9 @@ const SOUND_KEY = 'sound' // in $.store: the choice outlives the session
 // The full path: a program with the same name in a PATH folder must not run instead
 const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
 const PLAY = [POWERSHELL, '-NoProfile', '-Command', [
-  '$f = "$env:USERPROFILE\\.claude\\sounds\\wait.wav"',
-  'if (-not (Test-Path -LiteralPath $f)) { $f = "$env:windir\\Media\\notify.wav" }',
-  '(New-Object System.Media.SoundPlayer $f).PlaySync()',
-].join('; ')]
+  'try { (New-Object System.Media.SoundPlayer "$env:USERPROFILE\\.claude\\sounds\\wait.wav").PlaySync() }',
+  'catch { (New-Object System.Media.SoundPlayer "$env:windir\\Media\\notify.wav").PlaySync() }', // no file, or not a PCM WAV
+].join(' ')]
 
 const isSoundOn = async ($: EngineInterface): Promise<boolean> => (await $.store.get(SOUND_KEY)) !== false
 
