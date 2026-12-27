@@ -54,7 +54,7 @@ The mod also plays the Windows sound `notify.wav` when Claude waits for you:
 - Claude finished its work, or an error stopped it;
 - Claude asks for a permission, asks a question, or shows a plan for approval.
 
-There is no sound when you stop Claude with Esc during its work, or when you open a dialog such as `/config`. `/sound` turns the sound off and on, and the mod remembers the choice. The sound works only on Windows: PowerShell plays the file from `C:\Windows\Media`.
+There is no sound when you stop Claude with Esc during its work, or when you open a dialog such as `/config`. `/sound` turns the sound off and on, and the mod remembers the choice. The sound works only on Windows: PowerShell plays the file from `C:\Windows\Media`. To use your own sound, save it as `%USERPROFILE%\.claude\sounds\wait.wav`. It must be a PCM WAV file: MP3 does not work.
 
 To install it, add the marketplace as described below, then type `/plugin install event-cards@terminal-mods` and `/reload-plugins`.
 
