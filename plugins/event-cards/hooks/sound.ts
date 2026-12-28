@@ -20,7 +20,6 @@ function playCommand(group: Group): string[] {
   const own = '$env:USERPROFILE\\.claude\\sounds'
   const files = [
     `@(Get-ChildItem -LiteralPath "${own}\\${group}" -Filter *.wav -ErrorAction SilentlyContinue | Get-Random | ForEach-Object FullName)`,
-    ...(group === 'action' ? [`"${own}\\wait.wav"`] : []), // the only own sound before the groups
     `"$env:windir\\Media\\${WINDOWS_SOUND[group]}"`,
   ].join(' + ')
   return [POWERSHELL, '-NoProfile', '-Command', [

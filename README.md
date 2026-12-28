@@ -59,7 +59,7 @@ The mod also plays a sound. Each group of events has its own:
 
 There is no sound when you stop Claude with Esc during its work, when you open a dialog such as `/config`, or when a command or a test fails. `/sound` turns the sound off and on, and the mod remembers the choice. The sound works only on Windows: PowerShell plays the file from `C:\Windows\Media`.
 
-To use your own sounds, save them in `%USERPROFILE%\.claude\sounds\action`, `done` or `error`. If a folder has several files, the mod plays a random one. They must be PCM WAV files up to 10 seconds long: MP3 does not work. If the `action` folder has no sound, the mod plays `%USERPROFILE%\.claude\sounds\wait.wav` when that file exists.
+To use your own sounds, save them in `%USERPROFILE%\.claude\sounds\action`, `done` or `error`. If a folder has several files, the mod plays a random one. They must be PCM WAV files up to 10 seconds long: MP3 does not work.
 
 To install it, add the marketplace as described below, then type `/plugin install event-cards@terminal-mods` and `/reload-plugins`.
 
