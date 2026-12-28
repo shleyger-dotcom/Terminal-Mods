@@ -24,7 +24,7 @@ async function open($: Engine, on: On, isInteractive = true, result = RAN): Prom
 
 const start = ($: Engine, agentId?: string) => $.turn.start({ turnId: 't1', text: '', ...(agentId && { agentId }) })
 
-test('a finished turn plays the sound of the person, or notify.wav, once', async ($, on) => {
+test('a finished turn plays the done sound once', async ($, on) => {
   const played = await open($, on)
   await start($)
   await $.session.state({ status: 'busy' })
@@ -33,7 +33,8 @@ test('a finished turn plays the sound of the person, or notify.wav, once', async
   await $.session.state({ status: 'idle' })
   await $.session.state({ status: 'idle' })
   expect(played.length).toBe(1)
-  expect(played[0]).toMatch(/^C:\\Windows\\System32\\.*powershell\.exe .*\.claude\\sounds\\wait\.wav.*catch.*notify\.wav/)
+  expect(played[0]).toMatch(/^C:\\Windows\\System32\\.*powershell\.exe .*\.claude\\sounds\\done".*Media\\notify\.wav/)
+  expect(played[0]).not.toMatch(/wait\.wav/)
 })
 
 test('a turn whose end is heard after idle plays the sound once', async ($, on) => {
@@ -68,12 +69,28 @@ test('a turn that leaves a background agent running plays the sound when the age
   expect(played.length).toBe(1)
 })
 
-test('a turn that an error ended plays the sound', async ($, on) => {
+test('a turn that an error or a refusal ended plays the error sound', async ($, on) => {
   const played = await open($, on)
-  await start($)
-  await $.turn.complete({ ...END, reason: 'error', isAborted: false })
-  await $.session.state({ status: 'idle' })
-  expect(played.length).toBe(1)
+  for (const end of [{ reason: 'error' }, { reason: 'refusal', refusal: { category: null, explanation: null } }] as const) {
+    await start($)
+    await $.session.state({ status: 'busy' })
+    await $.turn.complete({ ...END, ...end, isAborted: false })
+    await $.session.state({ status: 'idle' })
+  }
+  expect(played.length).toBe(2)
+  for (const command of played) expect(command).toMatch(/\.claude\\sounds\\error".*Media\\Windows Critical Stop\.wav/)
+})
+
+test('a good turn after a failed one plays the done sound', async ($, on) => {
+  const played = await open($, on)
+  for (const reason of ['error', 'answer'] as const) {
+    await start($)
+    await $.session.state({ status: 'busy' })
+    await $.turn.complete({ ...END, reason, isAborted: false })
+    await $.session.state({ status: 'idle' })
+  }
+  expect(played.length).toBe(2)
+  expect(played[1]).toMatch(/sounds\\done"/)
 })
 
 test('a turn the person interrupted is silent', async ($, on) => {
@@ -84,12 +101,13 @@ test('a turn the person interrupted is silent', async ($, on) => {
   expect(played).toEqual([])
 })
 
-test('a permission prompt and a question during a turn play the sound', async ($, on) => {
+test('a permission prompt and a question during a turn play the action sound', async ($, on) => {
   const played = await open($, on)
   await start($)
   for (const waitingFor of ['permission prompt', 'input needed'] as const)
     await $.session.state({ status: 'waiting', waitingFor })
   expect(played.length).toBe(2)
+  for (const command of played) expect(command).toMatch(/\.claude\\sounds\\action".*sounds\\wait\.wav".*Media\\chimes\.wav/)
 })
 
 test('a dialog the person opened during a turn is silent, the end of that turn is not', async ($, on) => {
