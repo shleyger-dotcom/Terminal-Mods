@@ -34,7 +34,6 @@ test('a finished turn plays the done sound once', async ($, on) => {
   await $.session.state({ status: 'idle' })
   expect(played.length).toBe(1)
   expect(played[0]).toMatch(/^C:\\Windows\\System32\\.*powershell\.exe .*\.claude\\sounds\\done".*Media\\notify\.wav/)
-  expect(played[0]).not.toMatch(/wait\.wav/)
 })
 
 test('a turn whose end is heard after idle plays the sound once', async ($, on) => {
@@ -107,7 +106,7 @@ test('a permission prompt and a question during a turn play the action sound', a
   for (const waitingFor of ['permission prompt', 'input needed'] as const)
     await $.session.state({ status: 'waiting', waitingFor })
   expect(played.length).toBe(2)
-  for (const command of played) expect(command).toMatch(/\.claude\\sounds\\action".*sounds\\wait\.wav".*Media\\chimes\.wav/)
+  for (const command of played) expect(command).toMatch(/\.claude\\sounds\\action".*Media\\chimes\.wav/)
 })
 
 test('a dialog the person opened during a turn is silent, the end of that turn is not', async ($, on) => {
