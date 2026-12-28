@@ -49,12 +49,17 @@ The mod draws a colored card under an important tool call. The card text is in R
 
 File reads, searches and commands such as `ls` and `git status` get no card.
 
-The mod also plays the Windows sound `notify.wav` when Claude waits for you:
+The mod also plays a sound. Each group of events has its own:
 
-- Claude finished its work, or an error stopped it;
-- Claude asks for a permission, asks a question, or shows a plan for approval.
+| Group | When it plays | Windows sound |
+|---|---|---|
+| `action` | Claude asks for a permission, asks a question, or shows a plan for approval | `chimes.wav` |
+| `done` | Claude finished its work | `notify.wav` |
+| `error` | An API error stopped Claude, or the model refused to answer | `Windows Critical Stop.wav` |
 
-There is no sound when you stop Claude with Esc during its work, or when you open a dialog such as `/config`. `/sound` turns the sound off and on, and the mod remembers the choice. The sound works only on Windows: PowerShell plays the file from `C:\Windows\Media`. To use your own sound, save it as `%USERPROFILE%\.claude\sounds\wait.wav`. It must be a PCM WAV file: MP3 does not work.
+There is no sound when you stop Claude with Esc during its work, when you open a dialog such as `/config`, or when a command or a test fails. `/sound` turns the sound off and on, and the mod remembers the choice. The sound works only on Windows: PowerShell plays the file from `C:\Windows\Media`.
+
+To use your own sounds, save them in `%USERPROFILE%\.claude\sounds\action`, `done` or `error`. If a folder has several files, the mod plays a random one. They must be PCM WAV files up to 10 seconds long: MP3 does not work. If the `action` folder has no sound, the mod plays `%USERPROFILE%\.claude\sounds\wait.wav` when that file exists.
 
 To install it, add the marketplace as described below, then type `/plugin install event-cards@terminal-mods` and `/reload-plugins`.
 
